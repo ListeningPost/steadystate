@@ -50,6 +50,56 @@ python scripts/03_plot_figures.py --results-dir results/smoke
 
 On synthetic data this runs the whole `M0` to `M4` ladder in under ten seconds, checks that `read_patch()` refuses a rejected patch, computes subject-level paired bootstrap confidence intervals, and writes three figures and a `summary.json` to `results/smoke/`.
 
+## Use on your own encoder
+
+SteadyState operates on any frozen encoder's embeddings (`h`: `[N, D]`) and labels (`y`: `[N]`):
+
+```python
+from steadystate import (
+    AdaptiveConformalRiskController,
+    CertificationPolicy,
+    certify_patch,
+    compute_anchor_stats,
+    fit_anchored_patch,
+    fit_global_head,
+    read_patch,
+    save_patch_safetensors,
+)
+
+# 1. Fit frozen population head (M0) and reference covariance on other subjects
+global_head = fit_global_head(h_ref, y_ref, n_classes=2)
+anchor = compute_anchor_stats(h_ref)
+
+# 2. Fit an anchored, class-balanced residual patch on CPU (M2)
+patch = fit_anchored_patch(
+    global_head.logits(h_fit), h_fit, y_fit,
+    n_classes=2, anchor=anchor, critical_classes=(1,),
+)
+
+# 3. Judge on a chronological held-out certify slice and write fail-closed safetensors (M3)
+cert = certify_patch(
+    global_head.predict_proba(h_cert),
+    patch.predict_proba(global_head.logits(h_cert), h_cert),
+    y_cert,
+    n_classes=2,
+    option_keys=("background", "seizure"),
+    policy=CertificationPolicy(critical_classes=(1,), max_critical_class_recall_drop=0.01),
+)
+save_patch_safetensors(
+    "patch.safetensors", patch, cert,
+    encoder_id="my-encoder", encoder_sha256="0" * 64,
+    option_keys=("background", "seizure"), subject_id="sub01", dataset="eeg",
+)
+
+# 4. Load fail-closed (raises Refused if cert.passed is False or provenance mismatches)
+verified = read_patch("patch.safetensors", expected_encoder_id="my-encoder")
+
+# 5. Guard online under drift with Adaptive Conformal Inference (M4)
+aci = AdaptiveConformalRiskController(alpha_target=0.05, gamma=0.01)
+aci.calibrate(verified.predict_proba(global_head.logits(h_cert), h_cert), y_cert)
+stream = aci.evaluate_stream(verified.predict_proba(global_head.logits(h_test), h_test), y_test, critical_classes=(1,))
+```
+
 ## Reproducing the pilot
 
 Embeddings are extracted once from the frozen encoders and cached. Everything after that runs on CPU.
@@ -78,6 +128,8 @@ Data are the Sleep-EDF and CHB-MIT recordings from the PhysioNet open-data mirro
 
 ## What the pilot found
 
+![SteadyState pilot summary on CHB-MIT epilepsy EEG](figures/pilot_summary.png)
+
 Two frozen encoders (`facebook/universal-brain-base`, `LaBraM`), CHB-MIT epilepsy EEG (18 patients with four or more seizures, 125 events, 421.6 h) and Sleep-EDF (75 subjects, night 1 to night 2). Intervals are paired bootstrap 95% over subjects. Sensitivity is event-level.
 
 **The naive probe does lose the rare class.** On CHB-MIT with `universal-brain-base`, the unweighted per-patient probe drops event sensitivity from 0.593 to 0.363 (`M1 - M0` -0.230 [-0.468, -0.002]).
@@ -91,7 +143,9 @@ Two frozen encoders (`facebook/universal-brain-base`, `LaBraM`), CHB-MIT epileps
 
 False alarms per hour rise with the patch (`universal-brain-base` 0.39 to 0.85, `M3 - M0` +0.456 [-0.261, +1.353]; `LaBraM` 0.25 to 1.52, +1.278 [+0.162, +2.733]). The interval on the first is not conclusive.
 
-**Conformal control holds its target.** At alpha 0.05 the online controller's set miscoverage is 0.050 against 0.084 for static split conformal (`universal-brain-base`, CHB-MIT). Class-conditional control covers the seizure class much more strictly, and does it by abstaining on 65% to 71% of windows.
+**Conformal control holds its target, and cohort warm-starting fixes small-sample abstention.** At alpha 0.05 the online controller's set miscoverage is 0.050 against 0.084 for static split conformal (`universal-brain-base`, CHB-MIT). Cold-start class-conditional (Mondrian) control covers the seizure class strictly but abstains on 64.6% to 71.2% of windows because 17 of 18 patients have fewer than 20 certify seizure windows. Seeding the seizure score buffer from strictly out-of-fold reference subjects (`scripts/04_warmstart_mondrian.py`, `alpha_sz = 0.15`) cuts abstention more than 4x to **15.5%** at **99.7%** seizure-event coverage (against 34.9% on the unpatched global head).
+
+**A runtime watchdog contains post-certification alarm storms.** Under the 60 s re-paged alarm definition (`scripts/06b_levers.py`), a causal alarm-rate watchdog (`K = 2`) that falls back to `M0` at `tau = 0.5` cuts worst-case patient false alarms nearly 4x (8.31 to 2.30 FA/h, mean 1.05 to 0.57 FA/h) while retaining 75.1% event sensitivity.
 
 **On Sleep-EDF the gate mostly refuses.** With the default calibration budget only 20% (`universal-brain-base`) and 24% (`LaBraM`) of subjects pass the primary gate, and `M3 - M0` macro-F1 is +0.005 with an interval that includes zero. With 30 or 5 minutes of calibration the naive probe loses about 0.45 to 0.5 macro-F1, and the gate passes 2.7% to 5.3% of subjects and keeps the global head for the rest. That is the intended behaviour, and also the limit: the patch does not help where there is too little calibration data to certify it.
 

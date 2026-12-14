@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "SteadyState: Fail-Closed CPU Calibration and Online Conformal Risk Control for Frozen Foundation Encoders"
+message: "If you use SteadyState or reference the CHB-MIT / Sleep-EDF pilot results, please cite this repository."
+type: software
+authors:
+  - name: "Listening Post"
+    website: "https://listeningpost.ai"
+repository-code: "https://github.com/ListeningPost/steadystate"
+url: "https://github.com/ListeningPost/steadystate"
+license: MIT
+version: "0.1.0"
+date-released: "2026-12-10"
+keywords:
+  - eeg
+  - foundation-models
+  - conformal-prediction
+  - calibration
+  - distribution-shift
+  - rare-events
