@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+# extracted embeddings, raw recordings and run outputs are large and regenerable
+data/
+results/
+# internal planning and outreach drafts, not part of the code release
+docs/
