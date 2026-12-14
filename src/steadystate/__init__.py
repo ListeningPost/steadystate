@@ -1,8 +1,12 @@
 """SteadyState: fail-closed sub-second CPU adaptation & conformal risk control."""
 
+__version__ = "0.1.0"
+
+from .bridge import HypothesisBridge
 from .conformal import AdaptiveConformalRiskController, ConformalStreamResult, MondrianConformalRiskController
 from .gate import CertificationPolicy, CertificationResult, certify_patch, evaluate_metrics, save_patch_safetensors
-from .math_core import MODES, SCHEMA, Patch, Refused, multi_layer_concat, normalized, patched_logits, read_patch
+from .hub import SteadyStateHead
+from .math_core import MODES, SCHEMA, SCHEMA_2, Patch, Refused, multi_layer_concat, normalized, patched_logits, read_patch
 from .solver import (
     AnchorStats,
     FittedPatch,
@@ -22,11 +26,14 @@ __all__ = [
     "ConformalStreamResult",
     "FittedPatch",
     "GlobalHead",
+    "HypothesisBridge",
     "MODES",
     "MondrianConformalRiskController",
     "Patch",
     "Refused",
     "SCHEMA",
+    "SCHEMA_2",
+    "SteadyStateHead",
     "certify_patch",
     "compute_anchor_stats",
     "evaluate_metrics",

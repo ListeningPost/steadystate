@@ -136,8 +136,39 @@ def _canonical(name: str) -> str | None:
     return first if first in LABRAM_CHANNEL_ORDER else None
 
 
+CBRAMOD_ID = "braindecode/cbramod-pretrained"
+CBRAMOD_REV = "20102c9bf86fe1112e9d0542b33315bd0c5bbc94"  # pinned: BSD-3-Clause weights (checked against the model card), 4.9M parameters, 200-d output
+CBRAMOD_SFREQ = 200
+CBRAMOD_BAND = (0.3, 35.0)  # zero-phase FIR band-pass (mne firwin), then resampled to 200 Hz and divided by 100 uV
+_SCALP = {"FP1", "FP2", "F3", "F4", "C3", "C4", "P3", "P4", "O1", "O2", "F7", "F8", "T7", "T8", "P7", "P8", "FZ", "CZ", "PZ", "T3", "T4", "T5", "T6", "FPZ", "OZ"}
+
+
+def _bipolar(name: str) -> str | None:
+    """A CHB-MIT bipolar derivation ('FP1-F7', and 'T8-P8-0' / 'T8-P8-1', the same pair stored twice) as 'FP1-F7'; None for anything that is not a pair of scalp electrodes (ECG, VNS, the empty '-' channel)."""
+    parts = name.upper().replace("EEG", "").strip(" _").split("-")
+    if len(parts) == 3 and parts[2].isdigit():
+        parts = parts[:2]
+    parts = [x.strip() for x in parts]
+    return "-".join(parts) if len(parts) == 2 and all(x in _SCALP for x in parts) else None
+
+
+def _cuda_workarounds() -> None:
+    """The two CUDA fixes CBraMod needs (found by galilai-group/platonic-reasoning): no cuDNN SDPA, and libnvrtc-builtins loaded globally so rfft works. No-ops without CUDA."""
+    if not torch.cuda.is_available():
+        return
+    torch.backends.cuda.enable_cudnn_sdp(False)
+    import ctypes
+    import glob
+    import site
+
+    major = (torch.version.cuda or "12").split(".")[0]
+    for root in site.getsitepackages():
+        for lib in sorted(glob.glob(f"{root}/nvidia/*/lib/libnvrtc-builtins.so.{major}*")):
+            ctypes.CDLL(lib, mode=ctypes.RTLD_GLOBAL)
+
+
 class Embedder:
-    """One interface over both encoders: embed(path_or_raw, starts, duration, cache_key, electrodes) -> (h_last [B, D], h_layers [B, 3, Db])."""
+    """One interface over the encoders: embed(path_or_raw, starts, duration, cache_key, electrodes) -> (h_last [B, D], h_layers [B, 3, Db])."""
 
     def __init__(self, encoder_name: str, device: str) -> None:
         self.name, self.device = encoder_name, device
@@ -156,11 +187,18 @@ class Embedder:
             self.encoder = Labram.from_pretrained(self.encoder_id).to(device).eval()
             self._raw_cache: tuple[str, np.ndarray, list[str]] | None = None
         elif encoder_name == "cbramod":
-            raise NotImplementedError("Wire CBraMod weights from https://github.com/wqh1116/CBraMod (MIT) behind this same Embedder interface.")
+            from braindecode.models import CBraMod  # type: ignore
+
+            _cuda_workarounds()
+            self.encoder_id = CBRAMOD_ID
+            self.processor = None
+            self.encoder = CBraMod.from_pretrained(CBRAMOD_ID, revision=CBRAMOD_REV).to(device).eval()
+            self._raw_cache = None
+            self.n_flat = 0  # windows with a constant (flat / disconnected) channel: kept (the cohort must match the other encoders window for window) and counted
         else:
             raise ValueError(f"Unknown encoder {encoder_name!r}")
-        self.sha = encoder_fingerprint(self.encoder, self.encoder_id)
-        self.tap = MultiLayerTap(self.encoder, (-1, -4, -8))
+        self.sha = encoder_fingerprint(self.encoder, f"{self.encoder_id}@{CBRAMOD_REV}" if encoder_name == "cbramod" else self.encoder_id)
+        self.tap = MultiLayerTap(self.encoder.encoder if encoder_name == "cbramod" else self.encoder, (-1, -4, -8))
 
     def _labram_signal(self, recording: Any, cache_key: str | None, electrodes: list[str] | None) -> tuple[np.ndarray, list[str]]:
         """The recording as a [C, T] LaBraM input (200 Hz, 0.1 mV units) and its electrode names. Cached on an EXPLICIT key only: keying on id(raw) is unsafe (a freed object's address is reused by the next one, which would silently hand back the previous recording's signal).
@@ -191,6 +229,41 @@ class Embedder:
         self._raw_cache = (key, data.astype(np.float32), names)
         return self._raw_cache[1], names
 
+    def _cbramod_signal(self, recording: Any, cache_key: str | None, electrodes: list[str] | None) -> tuple[np.ndarray, list[str]]:
+        """The recording as a [C, T] CBraMod input: band-passed 0.3-35 Hz (zero-phase FIR), 200 Hz, divided by 100 uV. CBraMod's convolutional positional encoding has no fixed channel identity, so a bipolar montage is used as recorded:
+        CHB-MIT `electrodes` = the patient's bipolar pairs present in every file (sorted); Sleep-EDF takes its EEG channels. Cached on an explicit key only."""
+        import mne
+
+        if cache_key is None:
+            if isinstance(recording, mne.io.BaseRaw):
+                raise ValueError("an mne Raw needs an explicit cache_key (never id(raw))")
+            cache_key = str(recording)
+        key = f"{cache_key}|{','.join(electrodes) if electrodes else '*'}"
+        if self._raw_cache is not None and self._raw_cache[0] == key:
+            return self._raw_cache[1], self._raw_cache[2]
+        raw = recording.copy() if isinstance(recording, mne.io.BaseRaw) else mne.io.read_raw_edf(recording, preload=False, verbose="ERROR")
+        if electrodes is None:
+            picks = sorted(ch for ch in raw.ch_names if ch.upper().startswith("EEG"))
+            names = picks
+        else:
+            by_pair: dict[str, str] = {}
+            for ch in raw.ch_names:
+                b = _bipolar(ch)
+                if b is not None and (b not in by_pair or ch < by_pair[b]):
+                    by_pair[b] = ch
+            missing = [n for n in electrodes if n not in by_pair]
+            if missing:
+                raise ValueError(f"{cache_key}: bipolar channels {missing} not in the recording's channels {raw.ch_names}")
+            picks, names = [by_pair[n] for n in electrodes], list(electrodes)
+        if not picks:
+            raise ValueError(f"{cache_key}: no EEG channels among {raw.ch_names}")
+        raw.pick(picks).load_data(verbose="ERROR")
+        raw.filter(CBRAMOD_BAND[0], CBRAMOD_BAND[1], fir_design="firwin", verbose="ERROR")
+        raw.resample(CBRAMOD_SFREQ, verbose="ERROR")
+        data = raw.get_data() * 1e6 / 100.0
+        self._raw_cache = (key, data.astype(np.float32), names)
+        return self._raw_cache[1], names
+
     @torch.no_grad()
     def embed(self, recording: Any, starts: list[float], duration: float, cache_key: str | None = None, electrodes: list[str] | None = None) -> tuple[np.ndarray, np.ndarray]:
         """(h_last [B, D], h_layers [B, 3, D_block]). h_layers are the RAW per-window mean of the three tapped blocks (deepest first: -1, -4, -8), not normalised: the benchmark z-scores and normalises h_last and the layers the same way."""
@@ -202,6 +275,22 @@ class Embedder:
             tok = out[0] if isinstance(out, (tuple, list)) else out
             h_last = (tok.mean(dim=1) if tok.ndim == 3 else tok).float().cpu().numpy()
             pooled = self.tap.pool_blocks(tok.shape[0])
+        elif self.name == "cbramod":
+            data, _ = self._cbramod_signal(recording, cache_key, electrodes)
+            n_win = int(round(duration * CBRAMOD_SFREQ))
+            if n_win % 200:
+                raise ValueError(f"CBraMod reads 1 s (200 sample) patches: a {duration} s window is not a whole number of them")
+            chunks = []
+            for s_sec in starts:
+                i0 = int(round(s_sec * CBRAMOD_SFREQ)); seg = data[:, i0 : i0 + n_win]
+                if seg.shape[1] < n_win:
+                    seg = np.pad(seg, ((0, 0), (0, n_win - seg.shape[1])))
+                chunks.append(seg)
+            xb = np.stack(chunks); self.n_flat += int((xb.std(axis=2) < 1e-7).any(axis=1).sum())
+            x = torch.tensor(xb, dtype=torch.float32, device=self.device)
+            feats = self.encoder(x, return_features=True)["features"]  # [B, C, patches, 200]
+            h_last = feats.mean(dim=(1, 2)).float().cpu().numpy()
+            pooled = self.tap.pool_blocks(x.shape[0])
         else:
             data, names = self._labram_signal(recording, cache_key, electrodes)
             n_win = int(round(duration * LABRAM_SFREQ))
@@ -274,7 +363,9 @@ def _save_shard(path: Path, parts: dict[str, list], subject: str, option_keys: l
         encoder_id=emb.encoder_id,
         encoder_sha256=emb.sha,
     )
-    print(f"[saved] {path} ({sum(len(a) for a in parts['y'])} windows)", flush=True)
+    flat = f", {emb.n_flat} windows with a constant channel (kept)" if getattr(emb, "n_flat", 0) else ""
+    emb.n_flat = 0 if hasattr(emb, "n_flat") else 0
+    print(f"[saved] {path} ({sum(len(a) for a in parts['y'])} windows{flat})", flush=True)
     return True
 
 
@@ -423,11 +514,11 @@ def extract_chb_mit(encoder_name: str, out_dir: Path, *, max_subjects: int | Non
             paths[e["file"]] = p
             hdr = mne.io.read_raw_edf(p, preload=False, verbose="ERROR")
             durations[e["file"]] = float(hdr.times[-1])
-            file_electrodes.append({c for c in (_canonical(ch) for ch in hdr.ch_names) if c is not None})
+            file_electrodes.append({c for c in ((_bipolar(ch) if encoder_name == "cbramod" else _canonical(ch)) for ch in hdr.ch_names) if c is not None})
         # LaBraM sees the SAME electrodes in every file of a patient (the montage varies between files for some patients): the intersection over the patient's files
-        electrodes = sorted(set.intersection(*file_electrodes)) if encoder_name == "labram" and file_electrodes else None
-        if encoder_name == "labram" and not electrodes:
-            print(f"[skip] {pid}: no LaBraM electrode is present in every file"); continue
+        electrodes = sorted(set.intersection(*file_electrodes)) if encoder_name in ("labram", "cbramod") and file_electrodes else None
+        if encoder_name in ("labram", "cbramod") and not electrodes:
+            print(f"[skip] {pid}: no {encoder_name} electrode is present in every file"); continue
         t0 = chb_timeline(entries, durations)
         for idx, e in enumerate(entries):
             dur = durations[e["file"]]

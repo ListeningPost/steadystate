@@ -215,7 +215,9 @@ def test_mondrian_warm_start_reduces_small_sample_abstention() -> None:
 
     y_stream = np.array([0] * 180 + [1] * 20, dtype=np.int64)
     rng.shuffle(y_stream)
-    p_stream = np.where(y_stream[:, None] == 0, np.array([0.94, 0.06]), np.array([0.15, 0.85]))
+    # Class-0 stream windows are slightly MORE confident than the calibration ones (0.96 vs 0.95), so they sit strictly inside the frozen class-0 threshold
+    # rather than on it; a stream less confident than its calibration would be excluded from its own prediction set and abstain for a different reason.
+    p_stream = np.where(y_stream[:, None] == 0, np.array([0.96, 0.04]), np.array([0.15, 0.85]))
 
     # Cold Mondrian has n=3 for class 1 -> ceil((3+1)*0.95)/3 > 1 -> threshold 1.0 -> high abstention
     cold = MondrianConformalRiskController(n_classes=2, alpha_target=0.05, gamma=0.01, frozen=True)

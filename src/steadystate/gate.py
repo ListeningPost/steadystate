@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from safetensors.torch import save_file
 
-from .math_core import SCHEMA, sha256_canonical
+from .math_core import SCHEMA, SCHEMA_2, sha256_canonical
 from .solver import FittedPatch
 
 
@@ -150,16 +150,20 @@ def save_patch_safetensors(
     subject_id: str,
     dataset: str,
     conformal_meta: dict[str, Any] | None = None,
+    h_stats: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> dict[str, Any]:
-    """Serialize patch weights + full fail-closed certification manifest to safetensors."""
+    """Serialize patch weights + full fail-closed certification manifest to safetensors.
+
+    h_stats=(mu, inv_sd): the reference statistics the encoder's output was standardized with before the patch was fitted. They are stored in the file (hNorm "zscore_l2", schema decision-head-patch/2), and
+    read_patch() then standardizes RAW h the same way, so a loaded patch needs no outside state. Without it the patch expects h exactly as it was fitted (hNorm "l2")."""
     out_p = Path(out_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     hidden_size = int(patch.delta_w.shape[1])
 
     manifest: dict[str, Any] = {
-        "schemaVersion": SCHEMA,
+        "schemaVersion": SCHEMA if h_stats is None else SCHEMA_2,
         "mode": patch.mode,
-        "hNorm": "l2",
+        "hNorm": "l2" if h_stats is None else "zscore_l2",
         "baseModel": {"id": encoder_id},
         "baseDirSha256": encoder_sha256,
         "hiddenSize": hidden_size,
@@ -194,5 +198,11 @@ def save_patch_safetensors(
         "bias": torch.tensor(patch.bias, dtype=torch.float32),
         "delta_w": torch.tensor(patch.delta_w, dtype=torch.float32),
     }
+    if h_stats is not None and patch.mode == "option_linear":
+        mu, inv_sd = (np.asarray(x, dtype=np.float64) for x in h_stats)
+        if mu.shape != (hidden_size,) or inv_sd.shape != (hidden_size,) or not (np.isfinite(mu).all() and np.isfinite(inv_sd).all()):
+            raise ValueError(f"h_stats must be two finite vectors of length {hidden_size}")
+        tensors["h_mu"] = torch.tensor(mu, dtype=torch.float32)
+        tensors["h_inv_sd"] = torch.tensor(inv_sd, dtype=torch.float32)
     save_file(tensors, str(out_p), metadata={"manifest": json.dumps(manifest, separators=(",", ":"))})
     return manifest
