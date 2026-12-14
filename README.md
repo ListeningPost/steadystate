@@ -108,6 +108,16 @@ Read these before quoting any number. The full list is in [RESULTS-2026-12-10.md
 - **Small per-patient support.** 17 of 18 CHB-MIT patients have fewer than 20 seizure windows in the certify slice, so per-class conformal results are noisy.
 - **Footprint figure.** It shows measured CPU fit times and patch size. No LoRA fine-tuning time is drawn, because none was measured for these encoders.
 
+## Next steps
+
+The pilot established where fail-closed CPU patching works and where the open bottlenecks sit. Planned follow-up work focuses on five technical milestones:
+
+- **Closing the false-alarm gap on permissive encoders.** Evaluate MIT/Apache-2.0 backbones (`CBraMod`, `BIOT`, and multi-scale temporal encoders) with denser overlapping strides (2–4 s) and self-supervised artifact disentanglement across multi-center retrospective corpora (adding Temple TUSZ alongside CHB-MIT and Sleep-EDF), targeting >= 80% event sensitivity at <= 0.20 mean FA/h (<= 1.5 worst patient) under strict LOSO chronological splits.
+- **Zero-event and few-shot calibration.** Lift the >= 4 seizures-per-patient requirement (which excluded 6 of 24 CHB-MIT patients) using hierarchical Empirical-Bayes prior shrinkage and similarity-weighted cohort pooling, so calibration initializes safely from normal baseline data alone (0-shot and 1-shot) and tightens progressively as rare events arrive without silent regressions.
+- **Coupled runtime drift control and finite-sample risk bounds.** Formalize a two-stage fail-closed runtime controller coupling strict-support physiological-cycle certification, online Adaptive Conformal Inference (ACI), and a causal surprise / alarm-rate fallback circuit breaker that preserves long-run class-conditional coverage under abrupt post-certification shift (targeting <= 5% marginal and <= 10% rare-class event miscoverage across 24+ hour streams, worst-case FA/h <= 1.5, and abstention <= 15%).
+- **Self-contained signed artifacts.** Bundle the reference z-score statistics (`mean`, `std`) and warm-started conformal calibration state inside `patch.safetensors` so `read_patch()` verifies and reproduces exact preprocessing without external state.
+- **Cross-domain generalization beyond biosignals.** Run the identical sub-second CPU solver, strict-support gate, and pooled online conformal controller on non-neuro non-stationary rare-event telemetry (industrial anomaly and cybersecurity event streams) to verify encoder- and domain-agnostic generality.
+
 ## Licences
 
 This code is MIT, see [LICENSE](LICENSE). Pretrained checkpoints keep their own licences: `facebook/universal-brain-base` is CC BY-NC 4.0 (non-commercial) and is used here for benchmarking only; `braindecode/labram-pretrained` is BSD-3-Clause. Sleep-EDF and CHB-MIT are distributed under their PhysioNet terms.
