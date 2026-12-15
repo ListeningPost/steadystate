@@ -1,6 +1,6 @@
 """Model cards and licence text for the staged Hugging Face repos (used by 08_export_hf_bundle.py).
 
-The numbers are copied from RESULTS-2026-12-10.md (paired bootstrap 95% over subjects, leave-one-subject-out). Nothing here is measured on the bundles themselves: a bundle is fitted on the WHOLE reference
+The numbers are copied from the repository README results tables (paired bootstrap 95% over subjects, leave-one-subject-out). Nothing here is measured on the bundles themselves: a bundle is fitted on the WHOLE reference
 cohort, so the pilot numbers describe the method, not the bundle (see "What the bundle is, and is not").
 """
 
@@ -254,7 +254,7 @@ def model_card(enc: str, built: list[dict]) -> str:
         "",
         "## Pilot results (method, leave-one-subject-out)",
         "",
-        f"Frozen `{e['base_model']}` embeddings, two public datasets, {k['chb_patients'] + k['sleep_subjects']} subjects in all. Intervals are paired bootstrap 95% over subjects. The full write-up, including what did not work, is in the code repository (`RESULTS-2026-12-10.md`).",
+        f"Frozen `{e['base_model']}` embeddings, two public datasets, {k['chb_patients'] + k['sleep_subjects']} subjects in all. Intervals are paired bootstrap 95% over subjects. The full write-up, including what did not work, is in the code repository `README.md`.",
         "",
         f"### CHB-MIT seizure detection ({k['chb_patients']} patients with four or more seizures, {k['events']} events, {k['hours']} h)",
         "",
@@ -358,7 +358,7 @@ def repo_card(built_by_enc: dict[str, list[dict]]) -> str:
         "- It expects embeddings from exactly the encoder named in its folder, with the same pooling and windowing, at the same sampling rate. The config pins the encoder id and a digest of its weights.",
         "- Some subjects never pass the gate. That is intended: they keep the population head.", "",
         "## Pilot results (method, leave-one-subject-out)", "",
-        "Intervals are paired bootstrap 95% over subjects. The full write-up, including what did not work, is in the code repository (`RESULTS-2026-12-10.md`, `RESULTS-2026-12-14-cbramod.md`).", "",
+        "Intervals are paired bootstrap 95% over subjects. The full write-up, including what did not work, is in the code repository `README.md`.", "",
     ]
     for kk in present:
         e = ENC[kk]; k = e["cohort"]

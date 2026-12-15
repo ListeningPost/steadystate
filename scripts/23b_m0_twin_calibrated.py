@@ -49,7 +49,7 @@ from steadystate.solver import GlobalHead, _class_sample_weights, _l2_normalize,
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results/followups"
 D = Path.home() / "steadystate-data"
-SPRINT = Path("/Users/seth/sites/listeningpost/steadystate-method-sprint/results/sprint")
+SPRINT = Path(os.environ.get("STEADYSTATE_SPRINT_DIR", "results/sprint"))
 SZ = D / "seizeit2"
 T_MIN = 15.0
 TAU_GRID = (0.1, 0.3, 1.0, 3.0, np.inf)
