@@ -61,21 +61,23 @@ Core dependencies are `numpy`, `scipy`, `torch`, `safetensors`, `matplotlib`, an
 
 Pre-built reference bundles (population `M0` head, `(ref_mean, ref_std)` z-score stats, `C_anchor`, and out-of-fold Mondrian warm-start buffers — `<5 MB`, derived weights only, never raw recordings) are hosted on Hugging Face:
 
-One model repository, **`listeningpost/steadystate-eeg`** (top-level `license: other`), with a folder per encoder. **The licence differs by folder:**
+One Hub repository per encoder, grouped in the [SteadyState collection](https://huggingface.co/collections/listeningpost/steadystate-6b21790fd4a8efac09ec80f8). **The licence differs by repository:**
 
-| Folder | Encoder | Tasks / contents | Licence |
+| Repository | Encoder | Tasks / contents | Licence |
 |---|---|---|---|
-| `cbramod/` | CBraMod (4.9M) | `chb-mit-seizure/`, `sleep-edf-staging/` | BSD-3-Clause, commercially permissive |
-| `cbramod-lejepa/` | CBraMod-LeJEPA (4.9M) | `encoder.safetensors` + `sleep-edf-staging/` *(sleep only)* | BSD-3-Clause, commercially permissive |
-| `labram/` | LaBraM (5.8M) | `chb-mit-seizure/`, `sleep-edf-staging/` | BSD-3-Clause, commercially permissive |
-| `universal-brain/` | universal-brain-base (85M) | `chb-mit-seizure/`, `sleep-edf-staging/` | CC BY-NC 4.0, research and non-commercial use only |
+| [`listeningpost/steadystate-eeg-cbramod`](https://huggingface.co/listeningpost/steadystate-eeg-cbramod) | CBraMod (4.9M) | `chb-mit-seizure/`, `sleep-edf-staging/` | BSD-3-Clause, commercially permissive |
+| [`listeningpost/steadystate-eeg-cbramod-lejepa`](https://huggingface.co/listeningpost/steadystate-eeg-cbramod-lejepa) | CBraMod-LeJEPA (4.9M) | `encoder.safetensors` + `sleep-edf-staging/` *(sleep only)* | BSD-3-Clause, commercially permissive |
+| [`listeningpost/steadystate-eeg-labram`](https://huggingface.co/listeningpost/steadystate-eeg-labram) | LaBraM (5.8M) | `chb-mit-seizure/`, `sleep-edf-staging/` | BSD-3-Clause, commercially permissive |
+| [`listeningpost/steadystate-eeg-universal-brain`](https://huggingface.co/listeningpost/steadystate-eeg-universal-brain) | universal-brain-base (85M) | `chb-mit-seizure/`, `sleep-edf-staging/` | CC BY-NC 4.0, research and non-commercial use only |
 
-An interactive 3-tab Alarm-Fatigue Cockpit (CHB-MIT epilepsy stream replay, CinC 2015 ICU cardiac alarm triage, and CinC 2018 `HypothesisBridge` escalation) lives in the Space [`listeningpost/steadystate`](https://huggingface.co/spaces/listeningpost/steadystate).
+(`listeningpost/steadystate-eeg` is the v0.1 combined layout, kept as an index so `listeningpost-steadystate==0.1.0` keeps working.)
+
+An interactive 3-tab Alarm-Fatigue Cockpit (CHB-MIT epilepsy stream replay, CinC 2015 ICU cardiac alarm triage, and CinC 2018 `HypothesisBridge` escalation) lives in the Space [`sethington/steadystate`](https://huggingface.co/spaces/sethington/steadystate).
 
 ```python
 from steadystate import SteadyStateHead
 
-head = SteadyStateHead.from_pretrained("listeningpost/steadystate-eeg", subfolder="cbramod/chb-mit-seizure")
+head = SteadyStateHead.from_pretrained("listeningpost/steadystate-eeg-cbramod", subfolder="chb-mit-seizure")
 patch, cert = head.adapt(h_fit, y_fit, h_cert, y_cert, out_path="patch.safetensors")  # sub-second CPU fit, fail-closed
 guard = head.make_conformal(mondrian=True)  # warm-started from out-of-fold reference scores
 ```

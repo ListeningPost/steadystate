@@ -21,8 +21,8 @@ import numpy as np
 
 CBRAMOD_ID = "braindecode/cbramod-pretrained"
 CBRAMOD_REVISION = "20102c9bf86fe1112e9d0542b33315bd0c5bbc94"
-CBRAMOD_LEJEPA_REPO = "listeningpost/steadystate-eeg"
-CBRAMOD_LEJEPA_FILE = "cbramod-lejepa/encoder.safetensors"
+CBRAMOD_LEJEPA_REPO = "listeningpost/steadystate-eeg-cbramod-lejepa"
+CBRAMOD_LEJEPA_FILE = "encoder.safetensors"
 LABRAM_ID = "braindecode/labram-pretrained"
 LABRAM_REVISION: str | None = None
 MOMENT_ID = "AutonLab/MOMENT-1-base"
@@ -263,7 +263,7 @@ class _EegEncoder:
                 if ckpt_path is None:
                     hub = _need("huggingface_hub", "biosignal", "embed_eeg")
                     ckpt_path = hub.hf_hub_download(CBRAMOD_LEJEPA_REPO, CBRAMOD_LEJEPA_FILE, revision=revision)
-                self.id, self.revision = f"{CBRAMOD_LEJEPA_REPO}/cbramod-lejepa", revision
+                self.id, self.revision = CBRAMOD_LEJEPA_REPO, revision
             else:
                 self.id, self.revision = CBRAMOD_ID, revision or CBRAMOD_REVISION
         elif name == "labram":
@@ -327,7 +327,7 @@ def embed_eeg(raw_or_edf_path: Any, *, encoder: str = "cbramod", window_sec: flo
               the referential electrodes; T3/T4/T5/T6 are T7/T8/P7/P8); LaBraM to the 19 referential electrodes (montage='electrodes19'). CBraMod reads 1 s patches, so window_sec must be a whole number of seconds.
     Temple (TUSZ / TUAR / TUEG) EDFs work as they are: 'EEG FP1-REF' / '-LE' / '-AR' names are normalised (T3/T4/T5/T6 -> T7/T8/P7/P8), the referential recording is turned into the 18 bipolar pairs by subtraction, extra
               channels (EKG, EMG, photic, numbered, A1/A2, ...) are dropped, and `ChannelSelectionError` (a ValueError) is raised when required electrodes are missing.
-    ckpt_path an adapted state dict (.safetensors or .pt) of the same architecture (e.g. a local LeJEPA-adapted CBraMod); for encoder='cbramod-lejepa' this defaults to downloading cbramod-lejepa/encoder.safetensors from listeningpost/steadystate-eeg.
+    ckpt_path an adapted state dict (.safetensors or .pt) of the same architecture (e.g. a local LeJEPA-adapted CBraMod); for encoder='cbramod-lejepa' this defaults to downloading encoder.safetensors from listeningpost/steadystate-eeg-cbramod-lejepa.
     segment_sec / margin_sec  a file longer than 2 h is embedded in segments of whole windows (default 1 h), each read with `margin_sec` of extra signal on both sides so the zero-phase band-pass is unaffected at the
               cut points (memory stays bounded for overnight recordings).
     Returns {"h": [N, D], "h_layers": [N, 3, Db] | None (deepest first), "t_start": [N] seconds, "channels", "window_sec", "health", "encoder_id", "revision", "n_flat"}; warns when the embedding matrix is collapsed.

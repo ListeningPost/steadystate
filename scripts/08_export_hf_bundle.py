@@ -3,7 +3,7 @@
 
 Reads the cached frozen-encoder embeddings (CPU only, no GPU) and writes, per encoder:
 
-  dist/hf/steadystate-eeg/<encoder>/ (one repo, one folder per encoder)
+  dist/hf/repos/steadystate-eeg-<encoder>/ (one repo per encoder); dist/hf/steadystate-eeg/ is the v0.1 combined index
     chb-mit-seizure/    config.json, model.safetensors
     sleep-edf-staging/  config.json, model.safetensors
     figures/pilot_summary.png
@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from steadystate import CertificationPolicy, SteadyStateHead  # noqa: E402
 
-from hf_model_cards import license_text, repo_card, repo_license_md, ENC as CARD_ENC  # noqa: E402
+from hf_model_cards import license_text, repo_card, repo_license_md, index_card, ENC as CARD_ENC  # noqa: E402
 
 MAX_BUNDLE_BYTES = 5 * 1024 * 1024
 ENCODERS = {
@@ -167,7 +167,7 @@ def main() -> None:
             enc_rec = export_lejepa_encoder(_find_lejepa_ckpt(a.data_dir, a.lejepa_ckpt), out)
             sleep_dir = _find_lejepa_sleep_dir(a.data_dir, a.lejepa_sleep_dir)
             built = [enc_rec] + [
-                build(a.data_dir, enc, t, out, src_override=sleep_dir, encoder_id_override="listeningpost/steadystate-eeg/cbramod-lejepa", encoder_sha_override=enc_rec["sha256"])
+                build(a.data_dir, enc, t, out, src_override=sleep_dir, encoder_id_override=CARD_ENC["cbramod-lejepa"]["repo"], encoder_sha_override=enc_rec["sha256"])
                 for t in enc_tasks
             ]
         else:
@@ -179,8 +179,20 @@ def main() -> None:
         (root / "figures").mkdir(exist_ok=True)
         if a.figure.exists():
             shutil.copy(a.figure, root / "figures" / "pilot_summary.png")
-        (root / "README.md").write_text(repo_card(built_by_enc))
+        (root / "README.md").write_text(index_card())  # the original combined repo is now an index (kept for 0.1.0 compatibility)
         (root / "LICENSE.md").write_text(repo_license_md())
+        # one repository per encoder, files at the repo root, each with its own card and licence
+        split_root = a.out_dir / "repos"
+        for enc in built_by_enc:
+            dst = split_root / CARD_ENC[enc]["repo"].split("/")[1]
+            if dst.exists():
+                shutil.rmtree(dst)
+            shutil.copytree(root / ENCODERS[enc]["repo"], dst)  # task folders, LICENSE, (lejepa) encoder.safetensors
+            if a.figure.exists() and enc != "cbramod-lejepa":
+                (dst / "figures").mkdir(exist_ok=True)
+                shutil.copy(a.figure, dst / "figures" / "pilot_summary.png")
+            (dst / "README.md").write_text(repo_card(built_by_enc, only=enc))
+            print(f"[{enc}] split repo staged {dst}", flush=True)
 
 
 if __name__ == "__main__":

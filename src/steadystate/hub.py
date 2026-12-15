@@ -1,6 +1,6 @@
 """A self-contained reference bundle for one frozen encoder and one task, and the three-line way to use it.
 
-    head = SteadyStateHead.from_pretrained("listeningpost/steadystate-eeg", subfolder="labram/chb-mit-seizure")
+    head = SteadyStateHead.from_pretrained("listeningpost/steadystate-eeg-labram", subfolder="chb-mit-seizure")
     patch, cert = head.adapt(h_fit, y_fit, h_cert, y_cert, out_path="patch.safetensors")
     guard = head.make_conformal(mondrian=True)
 
