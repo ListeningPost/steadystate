@@ -1,6 +1,6 @@
 """A self-contained reference bundle for one frozen encoder and one task, and the three-line way to use it.
 
-    head = SteadyStateHead.from_pretrained("ListeningPost/steadystate-labram-eeg", subfolder="chb-mit-seizure")
+    head = SteadyStateHead.from_pretrained("listeningpost/steadystate-eeg", subfolder="labram/chb-mit-seizure")
     patch, cert = head.adapt(h_fit, y_fit, h_cert, y_cert, out_path="patch.safetensors")
     guard = head.make_conformal(mondrian=True)
 
@@ -149,7 +149,7 @@ class SteadyStateHead:
         critical_classes: Sequence[int] = (),
         policy: CertificationPolicy | None = None,
         conformal: dict[str, Any] | None = None,
-        license: str = "mit",
+        license: str = "apache-2.0",
         n_folds: int = 5,
         warm_points: int = WARM_POINTS,
         steadystate_version: str | None = None,

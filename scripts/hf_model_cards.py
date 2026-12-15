@@ -10,13 +10,13 @@ DISCLAIMER = "**Research artifact, not a medical device. Retrospective benchmark
 
 ENC = {
     "universal-brain": {
-        "repo": "ListeningPost/steadystate-universal-brain-eeg",
+        "repo": "listeningpost/steadystate-eeg", "dir": "universal-brain",
         "title": "universal-brain-base",
         "base_model": "facebook/universal-brain-base",
         "license": "cc-by-nc-4.0",
         "dim": 768,
         "cohort": {"chb_patients": 18, "events": 125, "hours": "421.6", "low_support": 17, "sleep_subjects": 75},
-        "license_note": "The encoder `facebook/universal-brain-base` is released under CC BY-NC 4.0 (non-commercial). These bundles are derived from its embeddings and carry the same licence: research and non-commercial use only. The SteadyState code is MIT.",
+        "license_note": "The encoder `facebook/universal-brain-base` is released under CC BY-NC 4.0 (non-commercial). These bundles are derived from its embeddings and carry the same licence: research and non-commercial use only. The SteadyState code is Apache-2.0.",
         "chb": {
             "rows": [
                 ("M0 global head", "0.593", "0.390"),
@@ -34,13 +34,13 @@ ENC = {
         },
     },
     "labram": {
-        "repo": "ListeningPost/steadystate-labram-eeg",
+        "repo": "listeningpost/steadystate-eeg", "dir": "labram",
         "title": "LaBraM",
         "base_model": "braindecode/labram-pretrained",
         "license": "bsd-3-clause",
         "dim": 200,
         "cohort": {"chb_patients": 18, "events": 125, "hours": "421.6", "low_support": 17, "sleep_subjects": 75},
-        "license_note": "The encoder `braindecode/labram-pretrained` is released under BSD-3-Clause, and these bundles are released under the same licence. The SteadyState code is MIT.",
+        "license_note": "The encoder `braindecode/labram-pretrained` is released under BSD-3-Clause, and these bundles are released under the same licence. The SteadyState code is Apache-2.0.",
         "chb": {
             "rows": [
                 ("M0 global head", "0.193", "0.245"),
@@ -58,13 +58,13 @@ ENC = {
         },
     },
     "cbramod": {
-        "repo": "ListeningPost/steadystate-cbramod-eeg",
+        "repo": "listeningpost/steadystate-eeg", "dir": "cbramod",
         "title": "CBraMod",
         "base_model": "braindecode/cbramod-pretrained",
         "license": "bsd-3-clause",
         "dim": 200,
         "cohort": {"chb_patients": 17, "events": 89, "hours": "399.4", "low_support": 16, "sleep_subjects": 75},
-        "license_note": "The encoder `braindecode/cbramod-pretrained` is released under BSD-3-Clause, and these bundles are released under the same licence. The SteadyState code is MIT. CBraMod was pretrained on the Temple University Hospital EEG Corpus (TUEG); it was not pretrained on CHB-MIT or Sleep-EDF.",
+        "license_note": "The encoder `braindecode/cbramod-pretrained` is released under BSD-3-Clause, and these bundles are released under the same licence. The SteadyState code is Apache-2.0. CBraMod was pretrained on the Temple University Hospital EEG Corpus (TUEG); it was not pretrained on CHB-MIT or Sleep-EDF.",
         "chb": {
             "rows": [
                 ("M0 global head", "0.269", "0.208"),
@@ -101,9 +101,13 @@ CITATION = """## Citation
   title   = {SteadyState: Fail-Closed CPU Calibration and Online Conformal Risk Control for Frozen Foundation Encoders},
   year    = {2026},
   url     = {https://github.com/ListeningPost/steadystate},
-  license = {MIT}
+  license = {Apache-2.0}
 }
 ```"""
+
+
+def _enc_caveat(enc: str) -> str:
+    return "- LaBraM was pretrained on referenced electrodes; the bipolar recordings here are mapped to each channel's first electrode, an approximation." if enc == "labram" else "- CBraMod takes arbitrary channel sets: each patient's bipolar pairs that exist in all of that patient's files are fed as channels (200 Hz, 0.3 to 35 Hz band-pass). It was pretrained on TUEG, not on CHB-MIT or Sleep-EDF. chb12 is excluded because no electrode pair is present in every file." if enc == "cbramod" else "- Embeddings are the encoder's own output on the bipolar PhysioNet montages as extracted by the code repository."
 
 
 def _mb(n: int) -> str:
@@ -117,9 +121,20 @@ def license_text(enc: str) -> str:
     else:
         head = "These model bundles are licensed under the BSD 3-Clause licence, matching the encoder they are derived from (`" + e["base_model"] + "`).\n\nCopyright (c) 2026 Listening Post. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met: (1) redistributions retain the above copyright notice, this list of conditions and the following disclaimer; (2) redistributions in binary form reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution; (3) neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE."
     return (
-        f"{head}\n\nThe SteadyState code that reads and writes these bundles is MIT licensed: https://github.com/ListeningPost/steadystate\n\n"
+        f"{head}\n\nThe SteadyState code that reads and writes these bundles is Apache-2.0 licensed: https://github.com/ListeningPost/steadystate\n\n"
         "The data the bundles were fitted on (CHB-MIT and Sleep-EDF Expanded) is distributed by PhysioNet under its own terms; no recordings are included here.\n"
     )
+
+
+def _headline(e: dict, chb: dict | None, sleep: dict | None) -> str:
+    """One bold metric line in the style of the other Listening Post cards (numbers in backticks, from the same tables below)."""
+    rows = {r[0]: r for r in e["chb"]["rows"]}
+    m0, m3 = rows["M0 global head"], rows["M3 certified (primary gate)"]
+    k = e["cohort"]
+    sizes = " / ".join(_mb(b["bytes"]) for b in (chb, sleep) if b)
+    return (f"**`{e['dim']}`-d frozen encoder embeddings (`{e['base_model']}`) · CHB-MIT leave-one-subject-out ({k['chb_patients']} patients, `{k['events']}` seizures): "
+            f"event sensitivity `{m0[1]}` → `{m3[1]}` (M0 → certified M3) at `{m0[2]}` → `{m3[2]}` false alarms/h · Sleep-EDF default calibration: gate passes `{e['sleep']['rows'][0][1]}` of subjects · "
+            f"CPU fit in well under a second · Bundles: `{sizes}` per task.**")
 
 
 def model_card(enc: str, built: list[dict]) -> str:
@@ -139,18 +154,25 @@ def model_card(enc: str, built: list[dict]) -> str:
         "- sleep-edf",
         "---",
         "",
-        f"# SteadyState reference bundles for {e['title']}",
+        f"# SteadyState reference bundles for {e['title']} (Listening Post)",
         "",
         DISCLAIMER,
         "",
+        _headline(e, chb, sleep),
+        "",
         "SteadyState adapts a **frozen** EEG foundation encoder to one new subject on a CPU, in well under a second, and refuses to use the adaptation if it makes any class worse. A rare class (a seizure, a sleep stage) is the first thing a naive per-subject probe loses; here the correction is fitted, judged class by class on a later slice of the subject's own data, and only then allowed to replace the population head. Online conformal control then watches the stream for drift.",
         "",
-        f"This repository holds the **reference bundles** for `{e['base_model']}`: everything the method needs from the reference cohort, so a new subject can be adapted with no outside state. Code: https://github.com/ListeningPost/steadystate (MIT).",
+        f"This repository holds the **reference bundles** for `{e['base_model']}`: everything the method needs from the reference cohort, so a new subject can be adapted with no outside state. Code: https://github.com/ListeningPost/steadystate (Apache-2.0).",
+        "",
+        "### Listening Post SteadyState Hugging Face Repositories",
+        *[f"- **{ENC[k]['title']}** (`{ENC[k]['license']}`): [`{ENC[k]['repo']}`](https://huggingface.co/{ENC[k]['repo']})" for k in ENC],
+        "- **Interactive Space (replay on recorded streams):** [`listeningpost/steadystate`](https://huggingface.co/spaces/listeningpost/steadystate)",
+        "- **Code (Apache-2.0):** [`ListeningPost/steadystate`](https://github.com/ListeningPost/steadystate)",
         "",
         "## Quickstart",
         "",
         "```python",
-        "# pip install steadystate",
+        "# pip install listeningpost-steadystate",
         "from steadystate import SteadyStateHead",
         f"head = SteadyStateHead.from_pretrained(\"{e['repo']}\", subfolder=\"chb-mit-seizure\")",
         f"p0 = head.predict_proba(h)                      # h: [N, {e['dim']}] pooled final-layer embeddings of the frozen encoder",
@@ -221,7 +243,7 @@ def model_card(enc: str, built: list[dict]) -> str:
         "- Forward-in-time splits with a 60 s guard; hyperparameters are chosen on a `select` slice that is not the `certify` slice. CHB-MIT patients with fewer than four seizures are skipped.",
         f"- {k['low_support']} of {k['chb_patients']} CHB-MIT patients have fewer than 20 seizure windows in the certify slice, so per-class conformal results are noisy.",
         "- A causal 64 s sequence head did not reach the pre-registered 80% sensitivity at 0.25 false alarms per hour, so no sequence model is released.",
-        "- LaBraM was pretrained on referenced electrodes; the bipolar recordings here are mapped to each channel's first electrode, an approximation." if enc == "labram" else "- CBraMod takes arbitrary channel sets: each patient's bipolar pairs that exist in all of that patient's files are fed as channels (200 Hz, 0.3 to 35 Hz band-pass). It was pretrained on TUEG, not on CHB-MIT or Sleep-EDF. chb12 is excluded because no electrode pair is present in every file." if enc == "cbramod" else "- Embeddings are the encoder's own output on the bipolar PhysioNet montages as extracted by the code repository.",
+        _enc_caveat(enc),
         "",
         "## Licence",
         "",
@@ -233,3 +255,89 @@ def model_card(enc: str, built: list[dict]) -> str:
         "",
     ]
     return "\n".join(lines)
+
+
+REPO = "listeningpost/steadystate-eeg"
+ORDER = ("cbramod", "labram", "universal-brain")  # commercially permissive first
+
+
+def repo_license_md() -> str:
+    rows = "\n".join(f"| `{ENC[k]['dir']}/` | `{ENC[k]['base_model']}` | `{ENC[k]['license']}` | {'Commercial use permitted' if ENC[k]['license'] == 'bsd-3-clause' else 'Research and non-commercial use only'} |" for k in ORDER)
+    return (
+        "# Licences\n\nThis repository holds bundles for three encoders under **two different licences**. The licence that applies is the one in the folder you use; each folder has its own `LICENSE`.\n\n"
+        "| Folder | Encoder | Licence | Use |\n|---|---|---|---|\n" + rows + "\n\n"
+        "The SteadyState code that reads and writes these bundles is Apache-2.0 licensed: https://github.com/ListeningPost/steadystate\n"
+    )
+
+
+def repo_card(built_by_enc: dict[str, list[dict]]) -> str:
+    """One card for the single repo: a licence table up top, per-encoder folders, results for each encoder."""
+    out = [
+        "---", "license: other", "license_name: per-folder", "license_link: LICENSE.md", "library_name: steadystate", "tags:",
+        *[f"- {t}" for t in ("eeg", "brain-foundation-model", "seizure-detection", "sleep-staging", "conformal-prediction", "calibration", "safetensors")],
+        "datasets:", "- chb-mit", "- sleep-edf", "---", "",
+        "# SteadyState reference bundles for EEG foundation encoders (Listening Post)", "", DISCLAIMER, "",
+        "**Three frozen encoders (`cbramod`, `labram`, `universal-brain`) · two public PhysioNet tasks (CHB-MIT seizure detection, Sleep-EDF staging) · CPU fit in well under a second · "
+        "Bundles: `0.17 MB` (CBraMod, LaBraM) and `2.4 MB` (universal-brain) per task.**", "",
+        "SteadyState adapts a **frozen** EEG foundation encoder to one new subject on a CPU, in well under a second, and refuses to use the adaptation if it makes any class worse. A rare class (a seizure, a sleep stage) is the first thing a naive per-subject probe loses; here the correction is fitted, judged class by class on a later slice of the subject's own data, and only then allowed to replace the population head. Online conformal control then watches the stream for drift.", "",
+        "This repository holds the **reference bundles**: everything the method needs from the reference cohort, so a new subject can be adapted with no outside state. Code: https://github.com/ListeningPost/steadystate (Apache-2.0).", "",
+        "## Licences: they differ by folder", "",
+        "| Folder | Encoder | Licence | Use |", "|---|---|---|---|",
+        *[f"| `{ENC[k]['dir']}/` | `{ENC[k]['base_model']}` | `{ENC[k]['license']}` | {'Commercial use permitted' if ENC[k]['license'] == 'bsd-3-clause' else '**Research and non-commercial use only**'} |" for k in ORDER], "",
+        "**`universal-brain/` is CC BY-NC 4.0 (non-commercial); the other two are BSD-3-Clause.** Check the folder before you use a bundle. Each folder carries its own `LICENSE`; `LICENSE.md` at the root repeats this table.", "",
+        "## Quickstart", "", "```python", "# pip install listeningpost-steadystate", "from steadystate import SteadyStateHead",
+        f"head = SteadyStateHead.from_pretrained(\"{REPO}\", subfolder=\"cbramod/chb-mit-seizure\")   # or labram/..., universal-brain/..., and .../sleep-edf-staging",
+        "p0 = head.predict_proba(h)                      # h: [N, D] pooled final-layer embeddings of the matching frozen encoder (D = 200, or 768 for universal-brain)",
+        "patch, cert = head.adapt(h_fit, y_fit, h_cert, y_cert, out_path=\"patch.safetensors\")  # fit earlier windows, certify on later ones",
+        "guard = head.make_conformal(mondrian=True)       # online class-conditional conformal control, warm-started from the bundle", "```", "",
+        "`h` is the encoder's pooled final-layer embedding as written by `scripts/01_extract_embeddings.py` in the code repository. The written `patch.safetensors` loads with `steadystate.read_patch()`, which refuses a patch that did not pass its gate.", "",
+        "## What is in the repository", "", "| Folder | Task | Classes | Reference cohort | Size |", "|---|---|---|---|---|",
+    ]
+    for k in ORDER:
+        by = {b["task"]: b for b in built_by_enc[k]}
+        if "chb-mit-seizure" in by:
+            b = by["chb-mit-seizure"]; out.append(f"| `{ENC[k]['dir']}/chb-mit-seizure/` | seizure detection | `non_seizure`, `seizure` (critical) | {b['subjects']} patients, {b['windows']:,} 8 s windows | {_mb(b['bytes'])} |")
+        if "sleep-edf-staging" in by:
+            b = by["sleep-edf-staging"]; out.append(f"| `{ENC[k]['dir']}/sleep-edf-staging/` | sleep staging | `Wake`, `N1` (critical), `N2`, `N3`, `REM` | {b['subjects']} subjects, {b['windows']:,} 30 s windows | {_mb(b['bytes'])} |")
+    out += ["", "Each task folder holds `config.json` and `model.safetensors`:", ""]
+    out += [
+        "- `m0_weight` `[C, D]`, `m0_bias` `[C]`: the population head (M0), fitted on every reference subject.",
+        "- `ref_mean` `[D]`, `ref_std` `[D]`: the standardization the encoder's output goes through first, `(h - ref_mean) / ref_std`. Raw outputs carry a few huge constant dimensions that otherwise swamp the normalization.",
+        "- `c_anchor` `[D, D]`: the shrunk second-moment matrix of the reference cohort that the anchored patch is pulled toward.",
+        "- `mondrian_warm_scores_<class>` `[250]`: a quantile summary of **out-of-fold** non-conformity scores per class (subjects in five groups, each scored by a head fitted on the other four), which seeds the class-conditional controller so a rare class with a handful of calibration windows is not abstained on by default.",
+        "", "Loading fails closed: a missing tensor, a wrong shape, a non-finite value or an unknown schema raises `Refused`.", "",
+        "## What a bundle is, and is not", "",
+        "- **The population head is fitted on the whole reference cohort, including every patient and subject named below.** Use it on NEW subjects or a different dataset. Scoring it on CHB-MIT or Sleep-EDF subjects is in-sample and will look better than it is. The numbers below were measured leave-one-subject-out, with the head refitted without the subject being tested, not on these files.",
+        "- It is a reference for adaptation, not a stand-alone classifier. The method's value is the per-subject patch and the gate that decides whether to use it.",
+        "- It expects embeddings from exactly the encoder named in its folder, with the same pooling and windowing, at the same sampling rate. The config pins the encoder id and a digest of its weights.",
+        "- Some subjects never pass the gate. That is intended: they keep the population head.", "",
+        "## Pilot results (method, leave-one-subject-out)", "",
+        "Intervals are paired bootstrap 95% over subjects. The full write-up, including what did not work, is in the code repository (`RESULTS-2026-12-10.md`, `RESULTS-2026-12-14-cbramod.md`).", "",
+    ]
+    for kk in ORDER:
+        e = ENC[kk]; k = e["cohort"]
+        out += [
+            f"## {e['title']} (`{e['dir']}/`, `{e['license']}`)", "",
+            f"Frozen `{e['base_model']}` embeddings, two public datasets, {k['chb_patients'] + k['sleep_subjects']} subjects in all.", "",
+            f"### CHB-MIT seizure detection ({k['chb_patients']} patients with four or more seizures, {k['events']} events, {k['hours']} h)", "",
+            "| method | event sensitivity | false alarms / hour |", "|---|---|---|", *[f"| {a} | {b} | {c} |" for a, b, c in e["chb"]["rows"]], "",
+            "| paired delta | event sensitivity | false alarms / hour | macro-F1 |", "|---|---|---|---|", *[f"| {a} | {b} | {c} | {d} |" for a, b, c, d in e["chb"]["deltas"]], "",
+            e["chb"]["gate"] + " " + e["chb"]["conformal"], "",
+            f"### Sleep-EDF staging ({k['sleep_subjects']} subjects, night 1 to night 2, critical class N1)", "",
+            "| calibration on night 1 | primary gate pass | M3 - M0 macro-F1 | M1 - M0 macro-F1 | M3 - M0 N1 recall |", "|---|---|---|---|---|",
+            *[f"| {a} | {b} | {c} | {d} | {f} |" for a, b, c, d, f in e["sleep"]["rows"]], "",
+            f"Encoder note: {_enc_caveat(kk)[2:]}", "",
+        ]
+    out += [
+        "The certified patch recovers seizures the population head misses, **at a cost in false alarms**. The naive probe (M1) is the failure the gate exists to prevent. On Sleep-EDF the gate mostly refuses: most subjects keep the population head, and with 30 or 5 minutes of calibration the naive probe loses about 0.45 to 0.5 macro-F1. The patch does not help where there is too little calibration data to certify it.", "",
+        "![SteadyState pilot summary](figures/pilot_summary.png)", "",
+        "## Caveats", "",
+        "- Retrospective, public datasets only. Nothing here has been tested on patients or cleared for clinical use.",
+        "- Forward-in-time splits with a 60 s guard; hyperparameters are chosen on a `select` slice that is not the `certify` slice. CHB-MIT patients with fewer than four seizures are skipped.",
+        "- Most CHB-MIT patients have fewer than 20 seizure windows in the certify slice (17 of 18 for universal-brain and LaBraM, 16 of 17 for CBraMod), so per-class conformal results are noisy.",
+        "- A causal 64 s sequence head did not reach the pre-registered 80% sensitivity at 0.25 false alarms per hour, so no sequence model is released.", "",
+        "## Licence", "",
+        "See the table at the top: **per folder**. `cbramod/` and `labram/` are BSD-3-Clause (matching `braindecode/cbramod-pretrained`, pretrained on TUEG, and `braindecode/labram-pretrained`); `universal-brain/` is CC BY-NC 4.0 (matching `facebook/universal-brain-base`). The SteadyState code is Apache-2.0.", "",
+        PHYSIONET, "", CITATION, "",
+    ]
+    return "\n".join(out)

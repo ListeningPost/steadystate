@@ -1,14 +1,14 @@
 # SteadyState
 
-**Fail-closed `<200 ms` CPU calibration, rare-event collapse protection, and online conformal risk control for frozen foundation encoders.**
+**Fail-closed sub-second CPU calibration, rare-event collapse protection, and online conformal risk control for frozen foundation encoders.**
 
 Zero-shot, Meta's 85M **`facebook/universal-brain-base`** missed **40.7%** of real epileptic seizures (`59.3%` event sensitivity). Standard per-patient linear probing made it **worse** — dropping sensitivity to **`36.3%`** (`−23.0 pts`, 95% CI `[−46.8, −0.2]`) and **erasing seizure detection to `0%` in 6 of 18 patients**.
 
-**SteadyState recovers those missed events on a laptop CPU in `<200 ms`** (`<1 MB` signed `safetensors` patch, zero raw signal leaving the device): lifting event sensitivity to **`81.7%`** on `universal-brain-base` (`+22.5 pts` over zero-shot, `+45.5 pts` over standard probing), **`72.1%`** on 4.9M commercially permissive **`CBraMod`** (`+45.2 pts`), and **`61.1%`** on **`LaBraM`** (`+41.7 pts`) — while automatically **refusing to promote** any patch that regresses a rare class or lacks testable support.
+**SteadyState recovers those missed events on a laptop CPU in under a second** (`<1 MB` signed `safetensors` patch, zero raw signal leaving the device): lifting event sensitivity to **`81.7%`** on `universal-brain-base` (`+22.5 pts` over zero-shot, `+45.5 pts` over standard probing), **`72.1%`** on 4.9M commercially permissive **`CBraMod`** (`+45.2 pts`), and **`61.1%`** on **`LaBraM`** (`+41.7 pts`) — while automatically **refusing to promote** any patch that regresses a rare class or lacks testable support.
 
 ![SteadyState pilot summary across three EEG foundation encoders](figures/pilot_summary.png)
 
-> **Research code, not a medical device.** All results are retrospective on public PhysioNet datasets (143 human subjects across CHB-MIT, Sleep-EDF, and CinC 2018). Nothing here has been tested prospectively on patients or cleared for clinical use.
+> **Research code, not a medical device.** All results are retrospective on public PhysioNet datasets (157 human subjects across CHB-MIT, Sleep-EDF, CinC 2018, and Siena Scalp EEG). Nothing here has been tested prospectively on patients or cleared for clinical use.
 
 ---
 
@@ -49,20 +49,32 @@ All splits are strictly **leave-one-subject-out (LOSO)** and **forward in time**
 ## Quickstart: load a reference bundle in 3 lines
 
 ```bash
-pip install steadystate
+pip install listeningpost-steadystate
+
+# Optional raw-waveform adapters (steadystate.encoders):
+# pip install "listeningpost-steadystate[biosignal]"   # EEG (MNE + CBraMod / LaBraM)
+# pip install "listeningpost-steadystate[timeseries]"  # Multivariate time series (MOMENT-1-base)
 ```
+
+Core dependencies are `numpy`, `scipy`, `torch`, `safetensors`, `matplotlib`, and `huggingface-hub`; heavy encoder packages (`mne`, `braindecode`, `momentfm`) are optional and lazily imported.
 
 Pre-built reference bundles (population `M0` head, `(ref_mean, ref_std)` z-score stats, `C_anchor`, and out-of-fold Mondrian warm-start buffers — `<5 MB`, derived weights only, never raw recordings) are hosted on Hugging Face:
 
-- **`ListeningPost/steadystate-cbramod-eeg`** *(BSD-3-Clause, 4.9M encoder — commercially permissive)*
-- **`ListeningPost/steadystate-labram-eeg`** *(BSD-3-Clause, 5.8M encoder — commercially permissive)*
-- **`ListeningPost/steadystate-universal-brain-eeg`** *(CC BY-NC 4.0, 85M encoder — research only)*
+One model repository, **`listeningpost/steadystate-eeg`** (top-level `license: other`), with a folder per encoder. **The licence differs by folder:**
+
+| Folder | Encoder | Licence |
+|---|---|---|
+| `cbramod/` | CBraMod (4.9M) | BSD-3-Clause, commercially permissive |
+| `labram/` | LaBraM (5.8M) | BSD-3-Clause, commercially permissive |
+| `universal-brain/` | universal-brain-base (85M) | CC BY-NC 4.0, research and non-commercial use only |
+
+Each encoder folder holds `chb-mit-seizure/` and `sleep-edf-staging/` bundles. An interactive 3-tab Alarm-Fatigue Cockpit (CHB-MIT epilepsy stream replay, CinC 2015 ICU cardiac alarm triage, and CinC 2018 `HypothesisBridge` escalation) lives in the Space [`listeningpost/steadystate`](https://huggingface.co/spaces/listeningpost/steadystate).
 
 ```python
 from steadystate import SteadyStateHead
 
-head = SteadyStateHead.from_pretrained("ListeningPost/steadystate-cbramod-eeg", subfolder="chb-mit-seizure")
-patch, cert = head.adapt(h_fit, y_fit, h_cert, y_cert, out_path="patch.safetensors")  # <200 ms CPU, fail-closed
+head = SteadyStateHead.from_pretrained("listeningpost/steadystate-eeg", subfolder="cbramod/chb-mit-seizure")
+patch, cert = head.adapt(h_fit, y_fit, h_cert, y_cert, out_path="patch.safetensors")  # sub-second CPU fit, fail-closed
 guard = head.make_conformal(mondrian=True)  # warm-started from out-of-fold reference scores
 ```
 
@@ -132,17 +144,31 @@ hyps = bridge.hypotheses(h_new, top_k=5)           # [(text, cosine), ...], dist
 print(HypothesisBridge.format_context(hyps[0]))    # "Candidate descriptions ... are hypotheses, not certainties"
 ```
 
+### Optional: raw-waveform adapters (`steadystate.encoders`)
+
+Skip EDF montage, resampling, long-file segmenting, and NaN sensor-dropout boilerplate with the thin optional wrappers (`[biosignal]` for EEG, `[timeseries]` for general waveforms):
+
+```python
+from steadystate.encoders import embed_eeg, embed_timeseries
+
+eeg = embed_eeg("recording.edf", encoder="cbramod", montage="bipolar18")   # h, h_layers, t_start, health (effective_rank)
+ts  = embed_timeseries(x_nct, fs=250.0, encoder="moment-base")             # handles >50% NaN channel dropout cleanly
+```
+
 ---
 
-## What we tried that did *not* work (pre-registered negative results)
+## What we tried that did *not* work (pre-registered negative & exploratory results)
 
-We pre-registered kill bars for five tempting upgrades; all five failed their bar and were **kept out of the shipped library**:
+We pre-registered kill bars for tempting upgrades; every arm below failed its bar and was **kept out of the shipped library**:
 
 - **Causal 64 s GRU sequence head + CPU artifact features (`07a`–`07c`):** Overfit on 15 training patients — FROC sensitivity at `<= 0.25 FA/h` fell from `55.7%` (single-window linear `M3`) to `49.9%` (GRU) and `44.3%` (GRU + artifact features).
 - **Self-supervised latent surprise (`JEPA-Pred`) & closed-form `Ridge-AR` watchdogs (`09b`):** No latent surprise arm beat reactive `B4` (`0.751 / 0.57 FA/h`); neural `JEPA-Pred` tied closed-form `Ridge-AR`; instantaneous surprise spiked during real seizures (`0.74–0.85` AUROC); and plain predictive entropy (`H(p)`) beat every latent surprise signal on error detection (`0.904` CHB-MIT, `0.777` Sleep-EDF vs. `0.52–0.54`).
 - **Causal embedding-space averaging (`09a`):** Short causal averaging (`avg2` / EWMA) gave no robust paired win across encoders and strides (`+0.023 [-0.022, +0.073]` on `universal-brain` at `tau = 0.5`; `−0.022 [-0.138, +0.107]` on `LaBraM`).
 - **0-shot top-`k` spectral Wasserstein Procrustes alignment (`09c`):** Hurt Sleep-EDF (`−0.11` to `−0.12` macro-F1 on 5–30 min Wake-heavy prefixes) and gave zero CHB-MIT AUROC lift over raw `M0`.
 - **Multi-encoder fusion (`LaBraM + CBraMod`, `11_fuse_encoders.py`):** Delivered a real **`+0.020` macro-F1** lift on Sleep-EDF (`[+0.009, +0.031]` vs. `CBraMod`, `[+0.010, +0.029]` vs. `LaBraM`), but gave no seizure sensitivity gain on CHB-MIT (`−0.131 [-0.359, +0.096]` vs. `CBraMod`). Documented in `RESULTS`, not shipped as a bundle.
+- **Dense `2 s` overlapping stride + persistence (`13_dense_persistence.py`) & frozen `Signal-JEPA` ([docs/REPORT-fa2-fa3-2026-12-14.md](docs/REPORT-fa2-fa3-2026-12-14.md)):** Re-extracting `CBraMod` at a `2 s` hop lowered valid-FROC sensitivity at `<= 0.25 FA/h` (`0.396 -> 0.310` for selected `2-of-2`, `0.290` stride-only). Frozen `braindecode/signal-jepa` (`3.46M`, motor-imagery pretrained) scored `0.000` valid-FROC sensitivity on CHB-MIT and `+0.001` macro-F1 on Sleep-EDF.
+- **Zero-training false-alarm defenses ([docs/REPORT-zero-train-fa-defense-and-siena-2026-12-14.md](docs/REPORT-zero-train-fa-defense-and-siena-2026-12-14.md)):** Test-time channel/time verification (`LOCO-1`, `Split-2`, `Time-Min`), deterministic rail/EMG signal-quality gates (hard rail gating dropped `17–26` real high-amplitude seizure events; soft `M0` fallback erased the FA gain), and standalone causal local-baseline displacement (`h_t - b_t`) all failed their pre-registered bars across encoders.
+- **Good-View Disjoint-Channel LeJEPA (`CBraMod-LeJEPA`) + Siena external validation ([docs/REPORT-zero-train-fa-defense-and-siena-2026-12-14.md](docs/REPORT-zero-train-fa-defense-and-siena-2026-12-14.md)):** Self-supervised disjoint-channel prediction + spectral whitening on unlabeled CinC 2018 doubled pretrained `CBraMod`'s effective rank (`10.8 -> 20.8`) and produced a statistically significant cross-hospital window AUROC gain on 14 unseen adult Siena Scalp EEG patients (`+10.6 pts [+5.6, +16.1]`; LOSO `+4.3 pts [+1.1, +8.3]`). However, the combined Arm 3 stack (`FA4a + concat38 + B4`) failed its pre-registered event-level FROC/FA bar on Siena (`n = 5` patients with `>= 4` seizures), so it remains exploratory and is not shipped in `src/steadystate/`.
 
 ---
 
@@ -156,6 +182,7 @@ We pre-registered kill bars for five tempting upgrades; all five failed their ba
 | Reference bundle & Hub loader | `src/steadystate/hub.py` | `SteadyStateHead.from_pretrained()` / `save_pretrained()`, `adapt()`, and warm-started `make_conformal()`. |
 | Online conformal control | `src/steadystate/conformal.py` | Marginal Online ACI and cohort-warm-started per-class Mondrian conformal control (`M4`). |
 | Text hypothesis bridge | `src/steadystate/bridge.py` | Optional float64 dual-kernel Ridge / RBF bridge (`HypothesisBridge`) for LLM escalation on abstained windows. |
+| Raw-waveform adapters | `src/steadystate/encoders.py` | Lazy-imported `embed_eeg()` (`CBraMod`/`LaBraM`) and `embed_timeseries()` (`MOMENT-1-base`) with representation health checks. |
 | Chronological splits & events | `src/steadystate/splits.py`, `events.py` | Forward-in-time `fit / select / certify / test` splits (60 s guard) and 60 s re-paged event-level scoring. |
 
 ---
@@ -209,20 +236,20 @@ Read these before quoting any number (full details in [RESULTS-2026-12-10.md](RE
 
 Planned follow-up work focuses on four open technical milestones:
 
-- **Closing the false-alarm gap on permissive encoders.** Evaluate dense overlapping strides (2–4 s), multi-scale temporal encoders (`BIOT`, `REVE`), and self-supervised artifact disentanglement across multi-center retrospective corpora (adding Temple TUSZ), targeting `>= 80%` sensitivity at `<= 0.20` mean FA/h (`<= 1.5` worst patient) under strict LOSO chronological splits.
+- **Closing the false-alarm gap on permissive encoders.** Scale Good-View self-supervised representation purification (`LeJEPA` / spectral whitening) and multi-scale temporal encoders (`BIOT`, `REVE`) onto larger multi-center clinical seizure and artifact corpora (such as Temple `TUSZ` + `TUAR`), targeting `>= 80%` sensitivity at `<= 0.20` mean FA/h (`<= 1.5` worst patient) on adequately powered external cohorts under strict LOSO chronological splits.
 - **Zero-event and few-shot calibration.** Lift the `>= 4` seizures-per-patient floor via hierarchical Empirical-Bayes prior shrinkage and similarity-weighted cohort pooling so calibration initializes safely from normal baseline recordings alone (0-shot / 1-shot) with zero silent regressions.
 - **Coupled runtime drift control and finite-sample bounds.** Formalize a two-stage fail-closed runtime controller coupling physiological-cycle certification, online ACI, and automatic fallback preserving long-run class-conditional coverage over 24+ hour drift streams (`<= 5%` marginal and `<= 10%` rare-class miscoverage, `<= 1.5` worst-case FA/h, `<= 15%` abstention).
-- **Cross-domain generalization beyond biosignals.** Validate the identical `<200 ms` CPU solver, strict-support gate, and warm-started online conformal controller on non-neuro non-stationary rare-event telemetry (industrial sensor anomaly and cybersecurity event streams).
+- **Cross-domain generalization beyond biosignals.** Validate the identical sub-second CPU solver, strict-support gate, and warm-started online conformal controller on non-neuro non-stationary rare-event telemetry (industrial sensor anomaly and cybersecurity event streams).
 
 ## Licences
 
-- **SteadyState code:** MIT License ([LICENSE](LICENSE)).
+- **SteadyState code:** Apache License 2.0 ([LICENSE](LICENSE)).
 - **Pretrained third-party checkpoints (keep their own licences):**
   - `braindecode/cbramod-pretrained`: **BSD-3-Clause**
   - `braindecode/labram-pretrained`: **BSD-3-Clause**
   - `facebook/universal-brain-base`: **CC BY-NC 4.0 (Non-Commercial)** — used for open scientific benchmarking only
   - `sentence-transformers/all-MiniLM-L6-v2` (used in `10_cinc2018_bridge.py`): **Apache-2.0**
-- **Public datasets:** CHB-MIT, Sleep-EDF Expanded, and PhysioNet/CinC Challenge 2018 are distributed under their PhysioNet Open Access terms; no recordings are redistributed here.
+- **Public datasets:** CHB-MIT, Sleep-EDF Expanded, PhysioNet/CinC Challenge 2018, and Siena Scalp EEG are distributed under their PhysioNet Open Access terms; no recordings are redistributed here.
 
 ## Contributing
 

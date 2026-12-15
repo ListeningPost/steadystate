@@ -3,7 +3,7 @@
 
 Reads the cached frozen-encoder embeddings (CPU only, no GPU) and writes, per encoder:
 
-  dist/hf/steadystate-<encoder>-eeg/
+  dist/hf/steadystate-eeg/<encoder>/ (one repo, one folder per encoder)
     chb-mit-seizure/    config.json, model.safetensors
     sleep-edf-staging/  config.json, model.safetensors
     figures/pilot_summary.png
@@ -31,13 +31,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from steadystate import CertificationPolicy, SteadyStateHead  # noqa: E402
 
-from hf_model_cards import license_text, model_card  # noqa: E402
+from hf_model_cards import license_text, repo_card, repo_license_md, ENC as CARD_ENC  # noqa: E402
 
 MAX_BUNDLE_BYTES = 5 * 1024 * 1024
 ENCODERS = {
-    "universal-brain": {"repo": "steadystate-universal-brain-eeg", "license": "cc-by-nc-4.0"},
-    "labram": {"repo": "steadystate-labram-eeg", "license": "bsd-3-clause"},
-    "cbramod": {"repo": "steadystate-cbramod-eeg", "license": "bsd-3-clause"},
+    "universal-brain": {"repo": "universal-brain", "license": "cc-by-nc-4.0"},  # one repo, listeningpost/steadystate-eeg, one folder per encoder (licences differ per folder)
+    "labram": {"repo": "labram", "license": "bsd-3-clause"},
+    "cbramod": {"repo": "cbramod", "license": "bsd-3-clause"},
 }
 # task folder -> (dataset, where its shards are cached under --data-dir, class_alpha of the critical class)
 TASKS = {
@@ -97,16 +97,20 @@ def main() -> None:
     ap.add_argument("--tasks", nargs="+", default=list(TASKS), choices=list(TASKS))
     ap.add_argument("--figure", type=Path, default=Path("figures/pilot_summary.png"))
     a = ap.parse_args()
+    root = a.out_dir / "steadystate-eeg"
+    built_by_enc = {}
     for enc in a.encoders:
-        out = a.out_dir / ENCODERS[enc]["repo"]
+        out = root / ENCODERS[enc]["repo"]
         out.mkdir(parents=True, exist_ok=True)
-        built = [build(a.data_dir, enc, t, out) for t in a.tasks]
-        (out / "figures").mkdir(exist_ok=True)
-        if a.figure.exists():
-            shutil.copy(a.figure, out / "figures" / "pilot_summary.png")
+        built_by_enc[enc] = [build(a.data_dir, enc, t, out) for t in a.tasks]
         (out / "LICENSE").write_text(license_text(enc))
-        (out / "README.md").write_text(model_card(enc, built))
         print(f"[{enc}] staged {out}", flush=True)
+    if set(built_by_enc) == set(CARD_ENC):  # the combined card needs all three encoders
+        (root / "figures").mkdir(exist_ok=True)
+        if a.figure.exists():
+            shutil.copy(a.figure, root / "figures" / "pilot_summary.png")
+        (root / "README.md").write_text(repo_card(built_by_enc))
+        (root / "LICENSE.md").write_text(repo_license_md())
 
 
 if __name__ == "__main__":

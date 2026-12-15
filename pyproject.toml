@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "steadystate"
+name = "listeningpost-steadystate"
 version = "0.1.0"
 description = "Fail-closed sub-second CPU calibration, rare-class collapse prevention, and online conformal risk control for foundation encoders."
 readme = "README.md"
@@ -22,7 +22,7 @@ keywords = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -39,6 +39,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# raw-waveform adapters (steadystate.encoders): EEG (CBraMod, LaBraM) and generic time series (MOMENT)
+biosignal = ["mne>=1.7", "braindecode>=0.8", "torch>=2.2"]
+timeseries = ["momentfm", "torch>=2.2"]
 extract = [
     "mne>=1.7",
     "wfdb>=4.1",
