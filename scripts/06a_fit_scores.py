@@ -46,6 +46,7 @@ def main() -> None:
     ap.add_argument("--ref-stride", type=int, default=4)
     ap.add_argument("--feature-sets", nargs="+", default=["single", "ctx"])
     ap.add_argument("--patients", nargs="*", default=None)
+    ap.add_argument("--beta", type=float, default=None, help="class-balance exponent for BOTH the global head and the patch (default: the library's 0.5 for the global head, and the patch picks among 0, .25, .5, .75, 1 on the select slice)")
     a = ap.parse_args()
     bm = load_bm()
     shards, manifest = bm.load_cohort(a.embeddings_dir)
@@ -76,14 +77,14 @@ def main() -> None:
             mu, sd = ref.mean(0), ref.std(0) + 1e-6
             ref -= mu; ref /= sd
             X = ((tg["h"] if fs == "single" else ctx_features(tg["h"], tg["ts"])) - mu) / sd
-            glob = fit_global_head(ref, y_ref, 2)
+            glob = fit_global_head(ref, y_ref, 2, **({} if a.beta is None else {"class_balance_beta": a.beta}))
             anchor = compute_anchor_stats(ref)
             del ref
             s_fit, s_sel, s_cer, s_tst = (glob.logits(X[ix]) for ix in (sp.fit, sp.select, sp.certify, sp.test))
             p0 = {k: glob.predict_proba(X[ix]) for k, ix in (("sel", sp.select), ("cer", sp.certify), ("tst", sp.test))}
             m1 = fit_naive_probe(s_fit, X[sp.fit], tg["y"][sp.fit], 2)
             p1 = {"sel": m1.predict_proba(s_sel, X[sp.select]), "tst": m1.predict_proba(s_tst, X[sp.test])}
-            m2 = fit_anchored_patch(s_fit, X[sp.fit], tg["y"][sp.fit], 2, anchor=anchor, s_base_val=s_sel, h_val=X[sp.select], y_val=tg["y"][sp.select], critical_classes=(1,))
+            m2 = fit_anchored_patch(s_fit, X[sp.fit], tg["y"][sp.fit], 2, anchor=anchor, s_base_val=s_sel, h_val=X[sp.select], y_val=tg["y"][sp.select], critical_classes=(1,), **({} if a.beta is None else {"betas": (a.beta,)}))
             p2 = {"sel": m2.predict_proba(s_sel, X[sp.select]), "cer": m2.predict_proba(s_cer, X[sp.certify]), "tst": m2.predict_proba(s_tst, X[sp.test])}
             cert = certify_patch(p0["cer"], p2["cer"], tg["y"][sp.certify], 2, ["non_seizure", "seizure"], policy)
             p3 = p2 if cert.passed else p0
