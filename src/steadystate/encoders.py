@@ -21,6 +21,8 @@ import numpy as np
 
 CBRAMOD_ID = "braindecode/cbramod-pretrained"
 CBRAMOD_REVISION = "20102c9bf86fe1112e9d0542b33315bd0c5bbc94"
+CBRAMOD_LEJEPA_REPO = "listeningpost/steadystate-eeg"
+CBRAMOD_LEJEPA_FILE = "cbramod-lejepa/encoder.safetensors"
 LABRAM_ID = "braindecode/labram-pretrained"
 LABRAM_REVISION: str | None = None
 MOMENT_ID = "AutonLab/MOMENT-1-base"
@@ -252,20 +254,34 @@ class _EegEncoder:
     def __init__(self, name: str, ckpt_path: str | None, device: str, revision: str | None, ch_names: list[str]) -> None:
         torch = _need("torch", "biosignal", "embed_eeg"); bd = _need("braindecode.models", "biosignal", "embed_eeg")
         self.name, self.device, self.ch_names, self._torch = name, device, ch_names, torch
-        if name == "cbramod":
+        is_cbramod = name in ("cbramod", "cbramod-lejepa")
+        if is_cbramod:
             if device == "cuda":  # the CUDA fix CBraMod needs (no cuDNN SDPA)
                 torch.backends.cuda.enable_cudnn_sdp(False)
-            self.model = bd.CBraMod.from_pretrained(CBRAMOD_ID, revision=revision or CBRAMOD_REVISION)
-            self.id, self.revision = CBRAMOD_ID, revision or CBRAMOD_REVISION
+            self.model = bd.CBraMod.from_pretrained(CBRAMOD_ID, revision=CBRAMOD_REVISION if name == "cbramod-lejepa" else (revision or CBRAMOD_REVISION))
+            if name == "cbramod-lejepa":
+                if ckpt_path is None:
+                    hub = _need("huggingface_hub", "biosignal", "embed_eeg")
+                    ckpt_path = hub.hf_hub_download(CBRAMOD_LEJEPA_REPO, CBRAMOD_LEJEPA_FILE, revision=revision)
+                self.id, self.revision = f"{CBRAMOD_LEJEPA_REPO}/cbramod-lejepa", revision
+            else:
+                self.id, self.revision = CBRAMOD_ID, revision or CBRAMOD_REVISION
         elif name == "labram":
             self.model = bd.Labram.from_pretrained(LABRAM_ID, **({"revision": revision} if (revision or LABRAM_REVISION) else {}))
             self.id, self.revision = LABRAM_ID, revision or LABRAM_REVISION
         else:
-            raise ValueError(f"unknown EEG encoder {name!r} (cbramod | labram)")
+            raise ValueError(f"unknown EEG encoder {name!r} (cbramod | cbramod-lejepa | labram)")
         if ckpt_path:
-            self.model.load_state_dict(torch.load(ckpt_path, map_location="cpu")); self.id += f"+custom({ckpt_path})"
+            if str(ckpt_path).endswith(".safetensors"):
+                from safetensors.torch import load_file
+                state = load_file(str(ckpt_path), device="cpu")
+            else:
+                state = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+            self.model.load_state_dict(state)
+            if name != "cbramod-lejepa":
+                self.id += f"+custom({ckpt_path})"
         self.model = self.model.to(device).eval()
-        blocks = _find_blocks(self.model.encoder if name == "cbramod" and hasattr(self.model, "encoder") else self.model)
+        blocks = _find_blocks(self.model.encoder if is_cbramod and hasattr(self.model, "encoder") else self.model)
         self.captured: dict[int, Any] = {}; self.handles = []
         if blocks is not None and len(blocks) >= 8:
             for key in (-1, -4, -8):
@@ -289,7 +305,7 @@ class _EegEncoder:
         torch = self._torch; self.captured.clear()
         with torch.no_grad():
             t = torch.tensor(x, dtype=torch.float32, device=self.device)
-            if self.name == "cbramod":
+            if self.name in ("cbramod", "cbramod-lejepa"):
                 feats = self.model(t, return_features=True)["features"]  # [B, C, patches, 200]
                 h = feats.mean(dim=(1, 2)).float().cpu().numpy()
             else:
@@ -307,11 +323,11 @@ def embed_eeg(raw_or_edf_path: Any, *, encoder: str = "cbramod", window_sec: flo
               margin_sec: float = 30.0, batch_size: int = 64, revision: str | None = None) -> dict[str, Any]:
     """Embed non-overlapping `window_sec` windows of an EEG recording (an EDF path or an mne Raw).
 
-    encoder   'cbramod' (default; BSD-3, pinned revision, 200-d) or 'labram' (BSD-3, 200-d). CBraMod defaults to the 18 bipolar pairs (SIENA_PAIRS: taken as recorded when present, else formed by subtraction from
+    encoder   'cbramod' (default; BSD-3, pinned revision, 200-d), 'cbramod-lejepa' (BSD-3, Good-View LeJEPA sleep-adapted CBraMod, 200-d), or 'labram' (BSD-3, 200-d). CBraMod defaults to the 18 bipolar pairs (SIENA_PAIRS: taken as recorded when present, else formed by subtraction from
               the referential electrodes; T3/T4/T5/T6 are T7/T8/P7/P8); LaBraM to the 19 referential electrodes (montage='electrodes19'). CBraMod reads 1 s patches, so window_sec must be a whole number of seconds.
     Temple (TUSZ / TUAR / TUEG) EDFs work as they are: 'EEG FP1-REF' / '-LE' / '-AR' names are normalised (T3/T4/T5/T6 -> T7/T8/P7/P8), the referential recording is turned into the 18 bipolar pairs by subtraction, extra
-              channels (EKG, EMG, photic, numbered, A1/A2, ...) are dropped, and `ChannelSelectionError` (a ValueError) is raised when required electrodes are missing. See docs/RUNBOOK-tusz-tuar-ingestion.md.
-    ckpt_path an adapted state dict of the same architecture (e.g. a LeJEPA-adapted CBraMod); the encoder id then says so.
+              channels (EKG, EMG, photic, numbered, A1/A2, ...) are dropped, and `ChannelSelectionError` (a ValueError) is raised when required electrodes are missing.
+    ckpt_path an adapted state dict (.safetensors or .pt) of the same architecture (e.g. a local LeJEPA-adapted CBraMod); for encoder='cbramod-lejepa' this defaults to downloading cbramod-lejepa/encoder.safetensors from listeningpost/steadystate-eeg.
     segment_sec / margin_sec  a file longer than 2 h is embedded in segments of whole windows (default 1 h), each read with `margin_sec` of extra signal on both sides so the zero-phase band-pass is unaffected at the
               cut points (memory stays bounded for overnight recordings).
     Returns {"h": [N, D], "h_layers": [N, 3, Db] | None (deepest first), "t_start": [N] seconds, "channels", "window_sec", "health", "encoder_id", "revision", "n_flat"}; warns when the embedding matrix is collapsed.
@@ -328,7 +344,7 @@ def embed_eeg(raw_or_edf_path: Any, *, encoder: str = "cbramod", window_sec: flo
     segs = plan_segments(n_samples, sf, window_sec, segment_sec, margin_sec, long_file_sec=LONG_FILE_SEC)
     if not segs:
         raise ValueError(f"recording shorter than one {window_sec} s window")
-    target_sf = CBRAMOD_SFREQ if encoder == "cbramod" else LABRAM_SFREQ
+    target_sf = CBRAMOD_SFREQ if encoder in ("cbramod", "cbramod-lejepa") else LABRAM_SFREQ
     enc = _load_encoder(encoder, ckpt_path, dev, revision, out_names if montage == "electrodes19" else list(out_names))
     need_idx = sorted({i for s, p in zip(src, pairs) for i in ((s,) if p is None else p)}); hs, ls, ts = [], [], []; n_flat = 0
     for seg in segs:
@@ -336,7 +352,7 @@ def embed_eeg(raw_or_edf_path: Any, *, encoder: str = "cbramod", window_sec: flo
         remap = {orig: k for k, orig in enumerate(need_idx)}
         data = apply_montage(r.get_data(), [None if p is None else (remap[p[0]], remap[p[1]]) for p in pairs], [remap[s] for s in src])
         info = mne.create_info(out_names, sf, "eeg"); rr = mne.io.RawArray(data, info, verbose="ERROR")
-        if encoder == "cbramod":
+        if encoder in ("cbramod", "cbramod-lejepa"):
             rr.filter(CBRAMOD_BAND[0], CBRAMOD_BAND[1], fir_design="firwin", verbose="ERROR")
         else:
             rr.filter(0.1, min(75.0, 0.45 * sf), verbose="ERROR")

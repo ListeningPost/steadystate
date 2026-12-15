@@ -81,6 +81,29 @@ ENC = {
             "rows": [("default (70% of night 1)", "28.0%", "+0.009 [-0.000, +0.018]", "-0.013 [-0.038, +0.010]", "+0.024 [+0.008, +0.041]"), ("30 min", "6.7%", "-0.023 [-0.047, -0.005]", "-0.437 [-0.464, -0.410]", "+0.024 [+0.002, +0.053]"), ("5 min", "2.7%", "-0.008 [-0.020, +0.000]", "-0.484 [-0.508, -0.457]", "-0.002 [-0.006, +0.000]")],
         },
     },
+    "cbramod-lejepa": {
+        "repo": "listeningpost/steadystate-eeg", "dir": "cbramod-lejepa",
+        "title": "CBraMod-LeJEPA (sleep)",
+        "base_model": "braindecode/cbramod-pretrained + Good-View LeJEPA SSL",
+        "license": "bsd-3-clause",
+        "dim": 200,
+        "cohort": {"chb_patients": 0, "events": 0, "hours": "0", "low_support": 0, "sleep_subjects": 75},
+        "license_note": "Derived from `braindecode/cbramod-pretrained` (BSD-3-Clause) via unlabeled self-supervised LeJEPA adaptation on OpenNeuro `ds004504` (CC0 1.0), OpenNeuro `ds003775` (CC0 1.0), and PhysioNet/CinC 2018 (ODC-By v1.0). Released under BSD-3-Clause. The SteadyState code is Apache-2.0.",
+        "chb": None,
+        "sleep": {
+            "vs_pretrained": [
+                ("M0 global head", "0.5760", "0.6115", "+0.0355 [+0.0246, +0.0464]"),
+                ("M3 certified (70% night 1)", "0.5846", "0.6115", "+0.0269 [+0.0136, +0.0402]"),
+            ],
+            "per_stage": [
+                ("Wake", "+0.040 [+0.021, +0.059]", "+0.022 [-0.007, +0.050]", "+0.041 [+0.028, +0.054]", "+0.025 [+0.004, +0.045]"),
+                ("N1 (critical)", "+0.046 [+0.017, +0.075]", "+0.033 [-0.000, +0.068]", "+0.042 [+0.019, +0.065]", "+0.029 [+0.003, +0.055]"),
+                ("N2", "+0.013 [-0.009, +0.036]", "+0.018 [-0.004, +0.039]", "+0.020 [+0.006, +0.034]", "+0.019 [+0.006, +0.032]"),
+                ("N3 (n = 66)", "+0.089 [+0.044, +0.138]", "+0.035 [-0.034, +0.104]", "+0.038 [+0.011, +0.064]", "+0.033 [-0.003, +0.068]"),
+                ("REM", "+0.029 [-0.008, +0.064]", "+0.039 [-0.005, +0.084]", "+0.037 [+0.013, +0.062]", "+0.032 [+0.001, +0.063]"),
+            ],
+        },
+    },
 }
 
 PHYSIONET = """## Data and attribution
@@ -89,9 +112,12 @@ The bundles are fitted on embeddings of two public PhysioNet datasets. **No reco
 
 - **CHB-MIT Scalp EEG Database** (paediatric scalp EEG with seizure annotations; cases chb01 to chb24), Shoeb, A. H., *Application of Machine Learning to Epileptic Seizure Onset Detection and Treatment*, PhD thesis, Massachusetts Institute of Technology, 2009. Distributed by PhysioNet.
 - **Sleep-EDF Database Expanded** (75 subjects, two nights each, sleep staging), Kemp, B., Zwinderman, A. H., Tuk, B., Kamphuisen, H. A. C., Oberye, J. J. L., *Analysis of a sleep-dependent neuronal feedback loop: the slow-wave microcontinuity of the EEG*, IEEE Transactions on Biomedical Engineering 47(9), 1185-1194, 2000. Distributed by PhysioNet.
+- **PhysioNet/Computing in Cardiology Challenge 2018** (*You Snooze, You Win*; 249 unlabeled training PSGs used in `cbramod-lejepa/` SSL; ODC-By v1.0), Ghassemi, M. M. et al., *You Snooze, You Win: the PhysioNet/Computing in Cardiology Challenge 2018*, Computing in Cardiology 2018, Computational Clinical Neurophysiology Laboratory and Clinical Data Animation Center at Massachusetts General Hospital.
+- **OpenNeuro `ds004504`** (CC0 1.0; unlabeled resting EEG used in `cbramod-lejepa/` SSL; `doi:10.18112/openneuro.ds004504`), Miltiadous, A. et al., *A Dataset of Scalp EEG Recordings of Alzheimer's Disease, Frontotemporal Dementia and Healthy Subjects from Routine EEG*, Data 8(6), 95, 2023.
+- **OpenNeuro `ds003775`** (CC0 1.0; unlabeled resting EEG used in `cbramod-lejepa/` SSL; `doi:10.18112/openneuro.ds003775`), Hatlestad-Hall, C., Rygvold, T. W., & Andersson, S., *BIDS-structured resting-state electroencephalography (EEG) data extracted from an experimental paradigm*, Data in Brief 45, 108647, 2022.
 - Goldberger, A. L. et al., *PhysioBank, PhysioToolkit, and PhysioNet: Components of a new research resource for complex physiologic signals*, Circulation 101(23), e215-e220, 2000.
 
-Both datasets are used under their PhysioNet terms; please cite them if you build on these bundles."""
+All datasets are used under their respective open licences; please cite them if you build on these bundles."""
 
 CITATION = """## Citation
 
@@ -107,11 +133,23 @@ CITATION = """## Citation
 
 
 def _enc_caveat(enc: str) -> str:
-    return "- LaBraM was pretrained on referenced electrodes; the bipolar recordings here are mapped to each channel's first electrode, an approximation." if enc == "labram" else "- CBraMod takes arbitrary channel sets: each patient's bipolar pairs that exist in all of that patient's files are fed as channels (200 Hz, 0.3 to 35 Hz band-pass). It was pretrained on TUEG, not on CHB-MIT or Sleep-EDF. chb12 is excluded because no electrode pair is present in every file." if enc == "cbramod" else "- Embeddings are the encoder's own output on the bipolar PhysioNet montages as extracted by the code repository."
+    if enc == "labram":
+        return "- LaBraM was pretrained on referenced electrodes; the bipolar recordings here are mapped to each channel's first electrode, an approximation."
+    if enc == "cbramod":
+        return "- CBraMod takes arbitrary channel sets: each patient's bipolar pairs that exist in all of that patient's files are fed as channels (200 Hz, 0.3 to 35 Hz band-pass). It was pretrained on TUEG, not on CHB-MIT or Sleep-EDF. chb12 is excluded because no electrode pair is present in every file."
+    if enc == "cbramod-lejepa":
+        return "- CBraMod-LeJEPA (`v2.2`) was adapted unlabeled (no seizure or Sleep-EDF labels; 10% subject-disjoint hold-out) using disjoint-channel prediction + SIGReg spectral whitening on batch-standardized `h` with a 200-step frozen-encoder warmup and 0.1 frozen-base tether. Because unlabeled CinC 2018 sleep PSGs were in the SSL mix, Sleep-EDF is an in-domain sleep evaluation; it did not beat pretrained CBraMod on seizure cohorts (0/3 passed), so only `sleep-edf-staging/` is shipped here."
+    return "- Embeddings are the encoder's own output on the bipolar PhysioNet montages as extracted by the code repository."
 
 
 def _mb(n: int) -> str:
     return f"{n / 1e6:.2f} MB"
+
+
+UPSTREAM = {
+    "cbramod": "Upstream notice: these weights are derived from `braindecode/cbramod-pretrained` (BSD 3-Clause, pinned revision 20102c9bf86fe1112e9d0542b33315bd0c5bbc94), the Braindecode port of CBraMod (Wang et al., arXiv:2412.07236, https://github.com/wjq-learning/CBraMod), pretrained on the Temple University Hospital EEG Corpus (TUEG). The upstream licence and copyright notice apply to the pretrained weights and are retained here by reference to that repository. Because TUEG includes the TUSZ and TUAR sub-corpora, evaluations on those are not held out from the upstream weights. ",
+}
+UPSTREAM["cbramod-lejepa"] = UPSTREAM["cbramod"]
 
 
 def license_text(enc: str) -> str:
@@ -119,10 +157,15 @@ def license_text(enc: str) -> str:
     if e["license"] == "cc-by-nc-4.0":
         head = "These model bundles are licensed under the Creative Commons Attribution-NonCommercial 4.0 International licence (CC BY-NC 4.0): https://creativecommons.org/licenses/by-nc/4.0/legalcode\n\nThey are derived from embeddings of `facebook/universal-brain-base`, which is itself released under CC BY-NC 4.0. Research and non-commercial use only."
     else:
-        head = "These model bundles are licensed under the BSD 3-Clause licence, matching the encoder they are derived from (`" + e["base_model"] + "`).\n\nCopyright (c) 2026 Listening Post. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met: (1) redistributions retain the above copyright notice, this list of conditions and the following disclaimer; (2) redistributions in binary form reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution; (3) neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE."
+        head = "These model bundles are licensed under the BSD 3-Clause licence, matching the encoder they are derived from (`" + e["base_model"] + "`).\n\nCopyright (c) 2026 Listening Post. "+UPSTREAM.get(enc,"")+"Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met: (1) redistributions retain the above copyright notice, this list of conditions and the following disclaimer; (2) redistributions in binary form reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution; (3) neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE."
+    data_note = (
+        "The encoder was adapted unlabeled on OpenNeuro ds004504 (CC0 1.0), OpenNeuro ds003775 (CC0 1.0), and PhysioNet/CinC 2018 (ODC-By v1.0), and the sleep-staging reference bundle was fitted on Sleep-EDF Expanded (PhysioNet). No recordings are included here.\n"
+        if enc == "cbramod-lejepa"
+        else "The data the bundles were fitted on (CHB-MIT and Sleep-EDF Expanded) is distributed by PhysioNet under its own terms; no recordings are included here.\n"
+    )
     return (
         f"{head}\n\nThe SteadyState code that reads and writes these bundles is Apache-2.0 licensed: https://github.com/ListeningPost/steadystate\n\n"
-        "The data the bundles were fitted on (CHB-MIT and Sleep-EDF Expanded) is distributed by PhysioNet under its own terms; no recordings are included here.\n"
+        + data_note
     )
 
 
@@ -258,13 +301,13 @@ def model_card(enc: str, built: list[dict]) -> str:
 
 
 REPO = "listeningpost/steadystate-eeg"
-ORDER = ("cbramod", "labram", "universal-brain")  # commercially permissive first
+ORDER = ("cbramod", "cbramod-lejepa", "labram", "universal-brain")  # commercially permissive first
 
 
 def repo_license_md() -> str:
     rows = "\n".join(f"| `{ENC[k]['dir']}/` | `{ENC[k]['base_model']}` | `{ENC[k]['license']}` | {'Commercial use permitted' if ENC[k]['license'] == 'bsd-3-clause' else 'Research and non-commercial use only'} |" for k in ORDER)
     return (
-        "# Licences\n\nThis repository holds bundles for three encoders under **two different licences**. The licence that applies is the one in the folder you use; each folder has its own `LICENSE`.\n\n"
+        "# Licences\n\nThis repository holds bundles (and the `cbramod-lejepa/` adapted encoder checkpoint) under **two different licences**. The licence that applies is the one in the folder you use; each folder has its own `LICENSE`.\n\n"
         "| Folder | Encoder | Licence | Use |\n|---|---|---|---|\n" + rows + "\n\n"
         "The SteadyState code that reads and writes these bundles is Apache-2.0 licensed: https://github.com/ListeningPost/steadystate\n"
     )
@@ -272,29 +315,32 @@ def repo_license_md() -> str:
 
 def repo_card(built_by_enc: dict[str, list[dict]]) -> str:
     """One card for the single repo: a licence table up top, per-encoder folders, results for each encoder."""
+    present = [k for k in ORDER if k in built_by_enc]
     out = [
         "---", "license: other", "license_name: per-folder", "license_link: LICENSE.md", "library_name: steadystate", "tags:",
-        *[f"- {t}" for t in ("eeg", "brain-foundation-model", "seizure-detection", "sleep-staging", "conformal-prediction", "calibration", "safetensors")],
+        *[f"- {t}" for t in ("eeg", "brain-foundation-model", "seizure-detection", "sleep-staging", "conformal-prediction", "calibration", "jepa", "safetensors")],
         "datasets:", "- chb-mit", "- sleep-edf", "---", "",
         "# SteadyState reference bundles for EEG foundation encoders (Listening Post)", "", DISCLAIMER, "",
-        "**Three frozen encoders (`cbramod`, `labram`, `universal-brain`) · two public PhysioNet tasks (CHB-MIT seizure detection, Sleep-EDF staging) · CPU fit in well under a second · "
-        "Bundles: `0.17 MB` (CBraMod, LaBraM) and `2.4 MB` (universal-brain) per task.**", "",
+        "**Four frozen encoders (`cbramod`, `cbramod-lejepa`, `labram`, `universal-brain`) · two public PhysioNet tasks (CHB-MIT seizure detection, Sleep-EDF staging) · CPU fit in well under a second · "
+        "Bundles: `0.17 MB` (CBraMod, LaBraM) and `2.4 MB` (universal-brain) per task, plus `cbramod-lejepa/encoder.safetensors` (~20 MB BSD-3 sleep encoder).**", "",
         "SteadyState adapts a **frozen** EEG foundation encoder to one new subject on a CPU, in well under a second, and refuses to use the adaptation if it makes any class worse. A rare class (a seizure, a sleep stage) is the first thing a naive per-subject probe loses; here the correction is fitted, judged class by class on a later slice of the subject's own data, and only then allowed to replace the population head. Online conformal control then watches the stream for drift.", "",
-        "This repository holds the **reference bundles**: everything the method needs from the reference cohort, so a new subject can be adapted with no outside state. Code: https://github.com/ListeningPost/steadystate (Apache-2.0).", "",
+        "This repository holds the **reference bundles** (and the BSD-3 `cbramod-lejepa/` sleep-adapted encoder weights): everything the method needs from the reference cohort, so a new subject can be adapted with no outside state. Code: https://github.com/ListeningPost/steadystate (Apache-2.0).", "",
         "## Licences: they differ by folder", "",
         "| Folder | Encoder | Licence | Use |", "|---|---|---|---|",
-        *[f"| `{ENC[k]['dir']}/` | `{ENC[k]['base_model']}` | `{ENC[k]['license']}` | {'Commercial use permitted' if ENC[k]['license'] == 'bsd-3-clause' else '**Research and non-commercial use only**'} |" for k in ORDER], "",
-        "**`universal-brain/` is CC BY-NC 4.0 (non-commercial); the other two are BSD-3-Clause.** Check the folder before you use a bundle. Each folder carries its own `LICENSE`; `LICENSE.md` at the root repeats this table.", "",
+        *[f"| `{ENC[k]['dir']}/` | `{ENC[k]['base_model']}` | `{ENC[k]['license']}` | {'Commercial use permitted' if ENC[k]['license'] == 'bsd-3-clause' else '**Research and non-commercial use only**'} |" for k in present], "",
+        "**`universal-brain/` is CC BY-NC 4.0 (non-commercial); the other folders are BSD-3-Clause.** Check the folder before you use a bundle. Each folder carries its own `LICENSE`; `LICENSE.md` at the root repeats this table.", "",
         "## Quickstart", "", "```python", "# pip install listeningpost-steadystate", "from steadystate import SteadyStateHead",
-        f"head = SteadyStateHead.from_pretrained(\"{REPO}\", subfolder=\"cbramod/chb-mit-seizure\")   # or labram/..., universal-brain/..., and .../sleep-edf-staging",
+        f"head = SteadyStateHead.from_pretrained(\"{REPO}\", subfolder=\"cbramod/chb-mit-seizure\")   # or cbramod-lejepa/sleep-edf-staging, labram/..., universal-brain/...",
         "p0 = head.predict_proba(h)                      # h: [N, D] pooled final-layer embeddings of the matching frozen encoder (D = 200, or 768 for universal-brain)",
         "patch, cert = head.adapt(h_fit, y_fit, h_cert, y_cert, out_path=\"patch.safetensors\")  # fit earlier windows, certify on later ones",
         "guard = head.make_conformal(mondrian=True)       # online class-conditional conformal control, warm-started from the bundle", "```", "",
-        "`h` is the encoder's pooled final-layer embedding as written by `scripts/01_extract_embeddings.py` in the code repository. The written `patch.safetensors` loads with `steadystate.read_patch()`, which refuses a patch that did not pass its gate.", "",
-        "## What is in the repository", "", "| Folder | Task | Classes | Reference cohort | Size |", "|---|---|---|---|---|",
+        "`h` can be extracted with `steadystate.encoders.embed_eeg(..., encoder='cbramod' | 'cbramod-lejepa' | 'labram')` (`pip install 'listeningpost-steadystate[biosignal]'`) or `scripts/01_extract_embeddings.py`. The written `patch.safetensors` loads with `steadystate.read_patch()`, which refuses a patch that did not pass its gate.", "",
+        "## What is in the repository", "", "| Folder | Task / contents | Classes | Reference cohort | Size |", "|---|---|---|---|---|",
     ]
-    for k in ORDER:
+    for k in present:
         by = {b["task"]: b for b in built_by_enc[k]}
+        if "encoder" in by:
+            b = by["encoder"]; out.append(f"| `{ENC[k]['dir']}/encoder.safetensors` | LeJEPA-adapted CBraMod encoder weights (BSD-3, sha256 `{b['sha256'][:12]}...`) | — | 447 unlabeled EEG subjects (`OpenNeuro CC0` + `CinC 2018`) | {_mb(b['bytes'])} |")
         if "chb-mit-seizure" in by:
             b = by["chb-mit-seizure"]; out.append(f"| `{ENC[k]['dir']}/chb-mit-seizure/` | seizure detection | `non_seizure`, `seizure` (critical) | {b['subjects']} patients, {b['windows']:,} 8 s windows | {_mb(b['bytes'])} |")
         if "sleep-edf-staging" in by:
@@ -314,8 +360,21 @@ def repo_card(built_by_enc: dict[str, list[dict]]) -> str:
         "## Pilot results (method, leave-one-subject-out)", "",
         "Intervals are paired bootstrap 95% over subjects. The full write-up, including what did not work, is in the code repository (`RESULTS-2026-12-10.md`, `RESULTS-2026-12-14-cbramod.md`).", "",
     ]
-    for kk in ORDER:
+    for kk in present:
         e = ENC[kk]; k = e["cohort"]
+        if kk == "cbramod-lejepa":
+            out += [
+                f"## {e['title']} (`{e['dir']}/`, `{e['license']}`)", "",
+                "Sleep-only BSD-3 release: `braindecode/cbramod-pretrained` adapted unlabeled via Good-View disjoint-channel LeJEPA + SIGReg spectral whitening on 447 subjects (`OpenNeuro ds004504` + `ds003775`, 198 subjects CC0; `PhysioNet CinC 2018`, 249 subjects ODC-By v1.0; zero Sleep-EDF or seizure labels). Un-collapses `CBraMod`'s final layer (`h_last > layer 1`).", "",
+                f"### Sleep-EDF staging vs. pretrained CBraMod ({k['sleep_subjects']} subjects, night 1 to night 2, critical class N1)", "",
+                "| head | pretrained CBraMod macro-F1 | CBraMod-LeJEPA macro-F1 | paired diff [95% CI] |", "|---|---|---|---|",
+                *[f"| {a} | {b} | {c} | {d} |" for a, b, c, d in e["sleep"]["vs_pretrained"]], "",
+                "| stage | M0 recall diff [95% CI] | M3 recall diff [95% CI] | M0 F1 diff [95% CI] | M3 F1 diff [95% CI] |", "|---|---|---|---|---|",
+                *[f"| {a} | {b} | {c} | {d} | {f} |" for a, b, c, d, f in e["sleep"]["per_stage"]], "",
+                "Every stage point difference is non-negative with zero stage regressions (`W`, `N1`, `N3` recall/F1 significant at M0). Short-calibration M3 loss at 5 and 30 min is unchanged (`v2 - pretrained` M3 is `+0.034 [+0.023, +0.045]` at 5 min and `+0.039 [+0.019, +0.060]` at 30 min).", "",
+                f"Encoder note: {_enc_caveat(kk)[2:]}", "",
+            ]
+            continue
         out += [
             f"## {e['title']} (`{e['dir']}/`, `{e['license']}`)", "",
             f"Frozen `{e['base_model']}` embeddings, two public datasets, {k['chb_patients'] + k['sleep_subjects']} subjects in all.", "",
@@ -335,9 +394,10 @@ def repo_card(built_by_enc: dict[str, list[dict]]) -> str:
         "- Retrospective, public datasets only. Nothing here has been tested on patients or cleared for clinical use.",
         "- Forward-in-time splits with a 60 s guard; hyperparameters are chosen on a `select` slice that is not the `certify` slice. CHB-MIT patients with fewer than four seizures are skipped.",
         "- Most CHB-MIT patients have fewer than 20 seizure windows in the certify slice (17 of 18 for universal-brain and LaBraM, 16 of 17 for CBraMod), so per-class conformal results are noisy.",
-        "- A causal 64 s sequence head did not reach the pre-registered 80% sensitivity at 0.25 false alarms per hour, so no sequence model is released.", "",
+        "- A causal 64 s sequence head did not reach the pre-registered 80% sensitivity at 0.25 false alarms per hour, so no sequence model is released.",
+        "- `cbramod-lejepa/` is shipped for **sleep staging only**: its SSL corpus included unlabeled CinC 2018 sleep PSGs (in-domain for Sleep-EDF), and it did not clear the seizure promotion bar (`0/3` seizure cohorts passed).", "",
         "## Licence", "",
-        "See the table at the top: **per folder**. `cbramod/` and `labram/` are BSD-3-Clause (matching `braindecode/cbramod-pretrained`, pretrained on TUEG, and `braindecode/labram-pretrained`); `universal-brain/` is CC BY-NC 4.0 (matching `facebook/universal-brain-base`). The SteadyState code is Apache-2.0.", "",
+        "See the table at the top: **per folder**. `cbramod/`, `cbramod-lejepa/`, and `labram/` are BSD-3-Clause; `universal-brain/` is CC BY-NC 4.0 (matching `facebook/universal-brain-base`). The SteadyState code is Apache-2.0.", "",
         PHYSIONET, "", CITATION, "",
     ]
     return "\n".join(out)

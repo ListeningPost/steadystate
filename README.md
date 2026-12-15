@@ -38,6 +38,7 @@ All splits are strictly **leave-one-subject-out (LOSO)** and **forward in time**
 
 - Calibrating on only the first **5 or 30 minutes** of Night 1 causes naive probing (`M1`) to lose **`−0.44` to `−0.51` macro-F1** across all three encoders because deep sleep (`N3`) and `REM` have not yet occurred.
 - SteadyState's fail-closed gate refuses **93%–97%** of those uncertifiable fits and preserves `M0` (blocking the collapse). With full Night-1 calibration (70%), `CBraMod` `M3` gains **`+2.4 pts [+0.8, +4.1]`** recall on the hardest rare stage (`N1`) and `LaBraM` gains **`+2.8 pts [+1.1, +4.8]`**, while most subjects stay safely on `M0` (20%–28% pass rate).
+- **Sleep-adapted `CBraMod-LeJEPA` (`BSD-3-Clause`):** Unlabeled disjoint-channel LeJEPA + `SIGReg` spectral whitening (249 `CinC 2018` sleep + 198 `OpenNeuro CC0` resting-EEG subjects) un-collapses `CBraMod`'s final layer (`h_last > layer 1`) and lifts Sleep-EDF macro-F1 by **`+3.55 pts [+2.46, +4.64]`** at `M0` (`0.576 → 0.612`) and **`+2.69 pts [+1.36, +4.02]`** at `M3` (`0.585 → 0.612`), with zero per-stage regressions (`W`, `N1`, `N3` significant at `M0`). *(Scope: in-domain sleep only — `CinC 2018` sleep was in its unlabeled SSL mix, and it did not beat pretrained `CBraMod` on seizure cohorts, so only `sleep-edf-staging/` is shipped under `cbramod-lejepa/`.)*
 
 ### 4. Selective CPU triage + text hypotheses for LLM escalation (CinC 2018, 50 subjects, 44,813 epochs)
 
@@ -62,13 +63,14 @@ Pre-built reference bundles (population `M0` head, `(ref_mean, ref_std)` z-score
 
 One model repository, **`listeningpost/steadystate-eeg`** (top-level `license: other`), with a folder per encoder. **The licence differs by folder:**
 
-| Folder | Encoder | Licence |
-|---|---|---|
-| `cbramod/` | CBraMod (4.9M) | BSD-3-Clause, commercially permissive |
-| `labram/` | LaBraM (5.8M) | BSD-3-Clause, commercially permissive |
-| `universal-brain/` | universal-brain-base (85M) | CC BY-NC 4.0, research and non-commercial use only |
+| Folder | Encoder | Tasks / contents | Licence |
+|---|---|---|---|
+| `cbramod/` | CBraMod (4.9M) | `chb-mit-seizure/`, `sleep-edf-staging/` | BSD-3-Clause, commercially permissive |
+| `cbramod-lejepa/` | CBraMod-LeJEPA (4.9M) | `encoder.safetensors` + `sleep-edf-staging/` *(sleep only)* | BSD-3-Clause, commercially permissive |
+| `labram/` | LaBraM (5.8M) | `chb-mit-seizure/`, `sleep-edf-staging/` | BSD-3-Clause, commercially permissive |
+| `universal-brain/` | universal-brain-base (85M) | `chb-mit-seizure/`, `sleep-edf-staging/` | CC BY-NC 4.0, research and non-commercial use only |
 
-Each encoder folder holds `chb-mit-seizure/` and `sleep-edf-staging/` bundles. An interactive 3-tab Alarm-Fatigue Cockpit (CHB-MIT epilepsy stream replay, CinC 2015 ICU cardiac alarm triage, and CinC 2018 `HypothesisBridge` escalation) lives in the Space [`listeningpost/steadystate`](https://huggingface.co/spaces/listeningpost/steadystate).
+An interactive 3-tab Alarm-Fatigue Cockpit (CHB-MIT epilepsy stream replay, CinC 2015 ICU cardiac alarm triage, and CinC 2018 `HypothesisBridge` escalation) lives in the Space [`listeningpost/steadystate`](https://huggingface.co/spaces/listeningpost/steadystate).
 
 ```python
 from steadystate import SteadyStateHead
@@ -151,8 +153,8 @@ Skip EDF montage, resampling, long-file segmenting, and NaN sensor-dropout boile
 ```python
 from steadystate.encoders import embed_eeg, embed_timeseries
 
-eeg = embed_eeg("recording.edf", encoder="cbramod", montage="bipolar18")   # h, h_layers, t_start, health (effective_rank)
-ts  = embed_timeseries(x_nct, fs=250.0, encoder="moment-base")             # handles >50% NaN channel dropout cleanly
+eeg = embed_eeg("recording.edf", encoder="cbramod", montage="bipolar18")        # or "cbramod-lejepa" / "labram"
+ts  = embed_timeseries(x_nct, fs=250.0, encoder="moment-base")                  # handles >50% NaN channel dropout cleanly
 ```
 
 ---
@@ -166,9 +168,9 @@ We pre-registered kill bars for tempting upgrades; every arm below failed its ba
 - **Causal embedding-space averaging (`09a`):** Short causal averaging (`avg2` / EWMA) gave no robust paired win across encoders and strides (`+0.023 [-0.022, +0.073]` on `universal-brain` at `tau = 0.5`; `−0.022 [-0.138, +0.107]` on `LaBraM`).
 - **0-shot top-`k` spectral Wasserstein Procrustes alignment (`09c`):** Hurt Sleep-EDF (`−0.11` to `−0.12` macro-F1 on 5–30 min Wake-heavy prefixes) and gave zero CHB-MIT AUROC lift over raw `M0`.
 - **Multi-encoder fusion (`LaBraM + CBraMod`, `11_fuse_encoders.py`):** Delivered a real **`+0.020` macro-F1** lift on Sleep-EDF (`[+0.009, +0.031]` vs. `CBraMod`, `[+0.010, +0.029]` vs. `LaBraM`), but gave no seizure sensitivity gain on CHB-MIT (`−0.131 [-0.359, +0.096]` vs. `CBraMod`). Documented in `RESULTS`, not shipped as a bundle.
-- **Dense `2 s` overlapping stride + persistence (`13_dense_persistence.py`) & frozen `Signal-JEPA` ([docs/REPORT-fa2-fa3-2026-12-14.md](docs/REPORT-fa2-fa3-2026-12-14.md)):** Re-extracting `CBraMod` at a `2 s` hop lowered valid-FROC sensitivity at `<= 0.25 FA/h` (`0.396 -> 0.310` for selected `2-of-2`, `0.290` stride-only). Frozen `braindecode/signal-jepa` (`3.46M`, motor-imagery pretrained) scored `0.000` valid-FROC sensitivity on CHB-MIT and `+0.001` macro-F1 on Sleep-EDF.
-- **Zero-training false-alarm defenses ([docs/REPORT-zero-train-fa-defense-and-siena-2026-12-14.md](docs/REPORT-zero-train-fa-defense-and-siena-2026-12-14.md)):** Test-time channel/time verification (`LOCO-1`, `Split-2`, `Time-Min`), deterministic rail/EMG signal-quality gates (hard rail gating dropped `17–26` real high-amplitude seizure events; soft `M0` fallback erased the FA gain), and standalone causal local-baseline displacement (`h_t - b_t`) all failed their pre-registered bars across encoders.
-- **Good-View Disjoint-Channel LeJEPA (`CBraMod-LeJEPA`) + Siena external validation ([docs/REPORT-zero-train-fa-defense-and-siena-2026-12-14.md](docs/REPORT-zero-train-fa-defense-and-siena-2026-12-14.md)):** Self-supervised disjoint-channel prediction + spectral whitening on unlabeled CinC 2018 doubled pretrained `CBraMod`'s effective rank (`10.8 -> 20.8`) and produced a statistically significant cross-hospital window AUROC gain on 14 unseen adult Siena Scalp EEG patients (`+10.6 pts [+5.6, +16.1]`; LOSO `+4.3 pts [+1.1, +8.3]`). However, the combined Arm 3 stack (`FA4a + concat38 + B4`) failed its pre-registered event-level FROC/FA bar on Siena (`n = 5` patients with `>= 4` seizures), so it remains exploratory and is not shipped in `src/steadystate/`.
+- **Dense `2 s` overlapping stride + persistence (`13_dense_persistence.py`) & frozen `Signal-JEPA`:** Re-extracting `CBraMod` at a `2 s` hop lowered valid-FROC sensitivity at `<= 0.25 FA/h` (`0.396 -> 0.310` for selected `2-of-2`, `0.290` stride-only). Frozen `braindecode/signal-jepa` (`3.46M`, motor-imagery pretrained) scored `0.000` valid-FROC sensitivity on CHB-MIT and `+0.001` macro-F1 on Sleep-EDF.
+- **Zero-training false-alarm defenses:** Test-time channel/time verification (`LOCO-1`, `Split-2`, `Time-Min`), deterministic rail/EMG signal-quality gates (hard rail gating dropped `17–26` real high-amplitude seizure events; soft `M0` fallback erased the FA gain), and standalone causal local-baseline displacement (`h_t - b_t`) all failed their pre-registered bars across encoders.
+- **Good-View Disjoint-Channel LeJEPA (`CBraMod-LeJEPA`) + Siena external validation:** Self-supervised disjoint-channel prediction + spectral whitening on unlabeled CinC 2018 doubled pretrained `CBraMod`'s effective rank (`10.8 -> 20.8`) and produced a statistically significant cross-hospital window AUROC gain on 14 unseen adult Siena Scalp EEG patients (`+10.6 pts [+5.6, +16.1]`; LOSO `+4.3 pts [+1.1, +8.3]`). However, the combined Arm 3 stack (`FA4a + concat38 + B4`) failed its pre-registered event-level FROC/FA bar on Siena (`n = 5` patients with `>= 4` seizures), so it remains exploratory and is not shipped in `src/steadystate/`.
 
 ---
 
