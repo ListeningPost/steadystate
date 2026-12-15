@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render figures/pilot_summary.png: Panel A (seizure sensitivity, three encoders), B (conformal review burden), C (drift-storm control).
 
-Panel A numbers are the M0/M1/M3 event sensitivities of the pilot runs (RESULTS-2026-12-10.md for universal-brain-base and LaBraM; CBraMod from the same
+Panel A numbers are the M0/M1/M3 event sensitivities of the pilot runs (results tables from 05_results_markdown.py for universal-brain-base and LaBraM; CBraMod from the same
 02_run_benchmark.py run, 17 patients because chb12 has no electrode present in every file). Panels B and C are the universal-brain-base results, unchanged."""
 from __future__ import annotations
 
