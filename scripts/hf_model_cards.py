@@ -183,7 +183,7 @@ def _headline(e: dict, chb: dict | None, sleep: dict | None) -> str:
     sizes = " / ".join(_mb(b["bytes"]) for b in (chb, sleep) if b)
     return (f"**`{e['dim']}`-d frozen encoder embeddings (`{e['base_model']}`) · CHB-MIT leave-one-subject-out ({k['chb_patients']} patients, `{k['events']}` seizures): "
             f"event sensitivity `{m0[1]}` → `{m3[1]}` (M0 → certified M3) at `{m0[2]}` → `{m3[2]}` false alarms/h · Sleep-EDF default calibration: gate passes `{e['sleep']['rows'][0][1]}` of subjects · "
-            f"CPU fit in well under a second · Bundles: `{sizes}` per task.**")
+            f"CPU fit in seconds · Bundles: `{sizes}` per task.**")
 
 
 def model_card(enc: str, built: list[dict]) -> str:
@@ -209,7 +209,7 @@ def model_card(enc: str, built: list[dict]) -> str:
         "",
         _headline(e, chb, sleep),
         "",
-        "SteadyState adapts a **frozen** EEG foundation encoder to one new subject on a CPU, in well under a second, and refuses to use the adaptation if it makes any class worse. A rare class (a seizure, a sleep stage) is the first thing a naive per-subject probe loses; here the correction is fitted, judged class by class on a later slice of the subject's own data, and only then allowed to replace the population head. Online conformal control then watches the stream for drift.",
+        "SteadyState adapts a **frozen** EEG foundation encoder to one new subject on a CPU, in seconds, and refuses to use the adaptation if it makes any class worse. A rare class (a seizure, a sleep stage) is the first thing a naive per-subject probe loses; here the correction is fitted, judged class by class on a later slice of the subject's own data, and only then allowed to replace the population head. Online conformal control then watches the stream for drift.",
         "",
         f"This repository holds the **reference bundles** for `{e['base_model']}`: everything the method needs from the reference cohort, so a new subject can be adapted with no outside state. Code: https://github.com/ListeningPost/steadystate (Apache-2.0).",
         "",
@@ -229,7 +229,7 @@ def model_card(enc: str, built: list[dict]) -> str:
         "guard = head.make_conformal(mondrian=True)       # online class-conditional conformal control, warm-started from the bundle",
         "```",
         "",
-        "`h` is the encoder's pooled final-layer embedding as written by `scripts/01_extract_embeddings.py` in the code repository. The written `patch.safetensors` loads with `steadystate.read_patch()`, which refuses a patch that did not pass its gate.",
+        "`h` is the encoder's pooled final-layer embedding as written by `scripts/01_extract_embeddings.py` in the code repository. The written `patch.safetensors` loads with `steadystate.read_patch()`, which refuses a patch that did not pass its gate. The check is metadata-verified and provenance-pinned (certification flag, encoder id, schema, shapes, SHA-256 content digest): a safety contract, not cryptographic tamper resistance; the file is not signed.",
         "",
         "## What is in the repository",
         "",
@@ -310,8 +310,8 @@ def _split_summary(enc: str, built_by_enc: dict) -> list[str]:
     e = ENC[enc]
     sizes = " / ".join(_mb(b["bytes"]) for b in built_by_enc[enc])
     if enc == "cbramod-lejepa":
-        return [f"**Sleep-staging release of a LeJEPA-adapted `braindecode/cbramod-pretrained` encoder (`encoder.safetensors`) plus a Sleep-EDF reference bundle · CPU fit in well under a second · files `{sizes}`.**", ""]
-    return [f"**Frozen `{e['base_model']}` encoder (`{e['dim']}`-d embeddings) · two public PhysioNet tasks (CHB-MIT seizure detection, Sleep-EDF staging) · CPU fit in well under a second · Bundles: `{sizes}`.**", ""]
+        return [f"**Sleep-staging release of a LeJEPA-adapted `braindecode/cbramod-pretrained` encoder (`encoder.safetensors`) plus a Sleep-EDF reference bundle · CPU fit in seconds · files `{sizes}`.**", ""]
+    return [f"**Frozen `{e['base_model']}` encoder (`{e['dim']}`-d embeddings) · two public PhysioNet tasks (CHB-MIT seizure detection, Sleep-EDF staging) · CPU fit in seconds · Bundles: `{sizes}`.**", ""]
 
 
 def _siblings_md(enc: str) -> list[str]:
@@ -390,9 +390,9 @@ def repo_card(built_by_enc: dict[str, list[dict]], only: str | None = None) -> s
         "datasets:", "- chb-mit", "- sleep-edf", "---", "",
         (f"# SteadyState reference bundles for {e0['title']} (Listening Post)" if split else "# SteadyState reference bundles for EEG foundation encoders (Listening Post)"), "", DISCLAIMER, "",
         *(_split_summary(only, built_by_enc) if split else [
-        "**Four frozen encoders (`cbramod`, `cbramod-lejepa`, `labram`, `universal-brain`) · two public PhysioNet tasks (CHB-MIT seizure detection, Sleep-EDF staging) · CPU fit in well under a second · "
+        "**Four frozen encoders (`cbramod`, `cbramod-lejepa`, `labram`, `universal-brain`) · two public PhysioNet tasks (CHB-MIT seizure detection, Sleep-EDF staging) · CPU fit in seconds · "
         "Bundles: `0.17 MB` (CBraMod, LaBraM) and `2.4 MB` (universal-brain) per task, plus `cbramod-lejepa/encoder.safetensors` (~20 MB BSD-3 sleep encoder).**", "", ""]),
-        "SteadyState adapts a **frozen** EEG foundation encoder to one new subject on a CPU, in well under a second, and refuses to use the adaptation if it makes any class worse. A rare class (a seizure, a sleep stage) is the first thing a naive per-subject probe loses; here the correction is fitted, judged class by class on a later slice of the subject's own data, and only then allowed to replace the population head. Online conformal control then watches the stream for drift.", "",
+        "SteadyState adapts a **frozen** EEG foundation encoder to one new subject on a CPU, in seconds, and refuses to use the adaptation if it makes any class worse. A rare class (a seizure, a sleep stage) is the first thing a naive per-subject probe loses; here the correction is fitted, judged class by class on a later slice of the subject's own data, and only then allowed to replace the population head. Online conformal control then watches the stream for drift.", "",
         *(_split_intro(only) if split else [
         "This repository holds the **reference bundles** (and the BSD-3 `cbramod-lejepa/` sleep-adapted encoder weights): everything the method needs from the reference cohort, so a new subject can be adapted with no outside state. Code: https://github.com/ListeningPost/steadystate (Apache-2.0).", "",
         "## Licences: they differ by folder", "",
@@ -405,7 +405,7 @@ def repo_card(built_by_enc: dict[str, list[dict]], only: str | None = None) -> s
         "p0 = head.predict_proba(h)                      # h: [N, D] pooled final-layer embeddings of the matching frozen encoder (D = 200, or 768 for universal-brain)",
         "patch, cert = head.adapt(h_fit, y_fit, h_cert, y_cert, out_path=\"patch.safetensors\")  # fit earlier windows, certify on later ones",
         "guard = head.make_conformal(mondrian=True)       # online class-conditional conformal control, warm-started from the bundle", "```", "",
-        "`h` can be extracted with `steadystate.encoders.embed_eeg(..., encoder='cbramod' | 'cbramod-lejepa' | 'labram')` (`pip install 'listeningpost-steadystate[biosignal]'`) or `scripts/01_extract_embeddings.py`. The written `patch.safetensors` loads with `steadystate.read_patch()`, which refuses a patch that did not pass its gate.", "",
+        "`h` can be extracted with `steadystate.encoders.embed_eeg(..., encoder='cbramod' | 'cbramod-lejepa' | 'labram')` (`pip install 'listeningpost-steadystate[biosignal]'`) or `scripts/01_extract_embeddings.py`. The written `patch.safetensors` loads with `steadystate.read_patch()`, which refuses a patch that did not pass its gate. The check is metadata-verified and provenance-pinned (certification flag, encoder id, schema, shapes, SHA-256 content digest): a safety contract, not cryptographic tamper resistance; the file is not signed.", "",
         "## What is in the repository", "", "| Folder | Task / contents | Classes | Reference cohort | Size |", "|---|---|---|---|---|",
     ]
     for k in present:

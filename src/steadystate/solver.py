@@ -1,4 +1,4 @@
-"""Sub-second CPU solvers for global heads, naive probes, and LP anchored class-balanced patches."""
+"""Seconds-scale CPU solvers for global heads, naive probes, and LP anchored class-balanced patches."""
 
 from __future__ import annotations
 

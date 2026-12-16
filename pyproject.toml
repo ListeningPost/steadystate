@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "listeningpost-steadystate"
-version = "0.1.0"
-description = "Fail-closed sub-second CPU calibration, rare-class collapse prevention, and online conformal risk control for foundation encoders."
+version = "0.1.1"
+description = "Fail-closed seconds-scale CPU calibration, rare-class collapse prevention, and online conformal risk control for foundation encoders."
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Listening Post" }]

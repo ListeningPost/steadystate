@@ -94,7 +94,7 @@ def plot_fig2_conformal_drift(drift_npz: Path, out_path: Path) -> None:
 
 
 def plot_fig3_footprint(summary: dict, csv_path: Path, out_path: Path) -> None:
-    """Measured values only: the per-subject CPU fit time and the signed patch size from this run. The one reference line is a LoRA adapter we actually measured on the platform (Qwen3-8B, rank 16: 174,655,536 bytes), labelled as such;
+    """Measured values only: the per-subject CPU fit time and the certified patch size from this run. The one reference line is a LoRA adapter we actually measured on the platform (Qwen3-8B, rank 16: 174,655,536 bytes), labelled as such;
     no fine-tuning time is drawn, because none was measured for these encoders."""
     import csv
 
@@ -109,7 +109,7 @@ def plot_fig3_footprint(summary: dict, csv_path: Path, out_path: Path) -> None:
     ax1.set_title("CPU calibration time (measured)")
     ax1.legend(fontsize=8)
     ax1.grid(alpha=0.2)
-    ax2.bar(["Signed patch\n(this run, median)", "Reference: LoRA adapter\n(Qwen3-8B, rank 16,\nmeasured on LP)"], [patch_kb, 174_655_536 / 1024.0], color=["#0284c7", "#94a3b8"])
+    ax2.bar(["Certified patch\n(this run, median)", "Reference: LoRA adapter\n(Qwen3-8B, rank 16,\nmeasured on LP)"], [patch_kb, 174_655_536 / 1024.0], color=["#0284c7", "#94a3b8"])
     ax2.set_yscale("log")
     ax2.set_ylabel("Artifact size (KB, log scale)")
     ax2.set_title("Artifact size (measured)")

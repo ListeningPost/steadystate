@@ -1,4 +1,6 @@
-"""Core arithmetic & fail-closed safetensors loader for certified head patches.
+"""Core arithmetic & fail-closed, metadata-verified safetensors loader for certified head patches.
+
+Integrity model: read_patch() checks the certification flag, encoder id / digest, schema, shapes and (when present) a plain SHA-256 content digest. That is a safety contract and an accidental-corruption check, not cryptographic tamper resistance: nothing is signed.
 
 Mirrors Listening Post's `decision-head-patch/1` contract so any solver/gate
 improvement verified here backports directly to `worker-daemon/internal/backend/servescripts/head_patch_math.py`:
@@ -36,6 +38,24 @@ def sha256_canonical(obj: Any) -> str:
     """Deterministic SHA-256 over canonical UTF-8 JSON (preserves key order)."""
     raw = json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode("utf-8", "surrogatepass")
     return hashlib.sha256(raw).hexdigest()
+
+
+def content_digest(manifest: dict[str, Any], tensors: dict[str, torch.Tensor]) -> str:
+    """Non-keyed SHA-256 over the patch tensors (float32, name order), temperature(s), mode and the certification flag.
+
+    Catches accidental corruption and casual edits of the numbers; it is NOT a signature (anyone who can edit the file can recompute it)."""
+    h = hashlib.sha256()
+    for name in sorted(tensors):
+        h.update(name.encode("utf-8"))
+        h.update(tensors[name].detach().to(dtype=torch.float32).contiguous().cpu().numpy().tobytes())
+    scalars = {
+        "mode": manifest.get("mode"),
+        "temperature": float(manifest.get("temperature", 0.0)),
+        "baseTemperature": float(manifest.get("baseTemperature", 0.0)),
+        "passed": bool(manifest.get("certification", {}).get("passed")),
+    }
+    h.update(json.dumps(scalars, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    return h.hexdigest()
 
 
 def normalized(h: torch.Tensor, stats: tuple[torch.Tensor, torch.Tensor] | None = None) -> torch.Tensor:
@@ -168,5 +188,8 @@ def read_patch(
 
     if zscored and not bool((tensors["h_inv_sd"] > 0).all()):
         raise Refused("tensor h_inv_sd must be strictly positive (a zero or negative scale would flip or erase features)")
+    digest = manifest.get("contentSha256")  # optional: files written before it was added carry none and still load
+    if digest is not None and digest != content_digest(manifest, tensors):
+        raise Refused("content digest mismatch: tensors or temperature differ from what was certified (corrupted or edited file)")
     stats = (tensors["h_mu"], tensors["h_inv_sd"]) if zscored else None
     return Patch(manifest, tensors["bias"], tensors.get("delta_w"), stats)

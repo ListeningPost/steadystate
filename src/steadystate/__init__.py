@@ -1,6 +1,6 @@
-"""SteadyState: fail-closed sub-second CPU adaptation & conformal risk control."""
+"""SteadyState: fail-closed seconds-scale CPU adaptation & conformal risk control."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .bridge import HypothesisBridge
 from .conformal import AdaptiveConformalRiskController, ConformalStreamResult, MondrianConformalRiskController

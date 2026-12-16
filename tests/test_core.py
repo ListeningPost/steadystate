@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -234,3 +235,80 @@ def test_mondrian_warm_start_reduces_small_sample_abstention() -> None:
     assert res_warm.abstention_rate < 0.20
     assert res_warm.critical_class_miscoverage is not None
     assert res_warm.critical_class_miscoverage <= 0.10
+
+
+def _erased_critical_class_problem():
+    """Certify slice with NO class-1 (critical) windows: the patch 'improves' macro-F1 on the remaining classes."""
+    y = np.array([0] * 40 + [2] * 30, dtype=np.int64)  # class 1 is absent entirely
+    base = np.zeros((70, 3))
+    base[:, 0] = 0.6
+    base[:, 1] = 0.2
+    base[:, 2] = 0.2
+    base[40:, 0], base[40:, 2] = 0.3, 0.5  # base gets class 2 right
+    base[:20, 0], base[:20, 2] = 0.3, 0.5  # ... but misses half of class 0
+    patch = base.copy()
+    patch[:20, 0], patch[:20, 2] = 0.8, 0.1  # patch fixes those class-0 misses -> macro_f1 rises on observed classes
+    patch[:, 1] = 0.1  # and never predicts the (absent) critical class
+    patch = patch / patch.sum(axis=1, keepdims=True)
+    return base, patch, y
+
+
+def test_certify_refuses_critical_class_without_support_by_default() -> None:
+    base, patch, y = _erased_critical_class_problem()
+    keys = ("a", "crit", "c")
+    permissive = CertificationPolicy(critical_classes=(1,), require_critical_support=False)
+    old = certify_patch(base, patch, y, n_classes=3, option_keys=keys, policy=permissive)
+    assert old.delta_macro_f1 > 0.0 and old.passed is True  # the old behaviour: the unsupported class is silently skipped
+
+    default = CertificationPolicy(critical_classes=(1,))
+    assert default.require_critical_support is True and default.require_all_class_support is False
+    cert = certify_patch(base, patch, y, n_classes=3, option_keys=keys, policy=default)
+    assert cert.passed is False
+    assert any("critical class 'crit' lacks testable support in certify (n=0, need >= 3)" in r for r in cert.reasons)
+
+    # under-supported but non-empty (n=2 < 3) is refused too
+    y2 = y.copy()
+    y2[:2] = 1
+    cert2 = certify_patch(base, patch, y2, n_classes=3, option_keys=keys, policy=default)
+    assert cert2.passed is False and any("n=2" in r for r in cert2.reasons)
+
+
+def test_require_all_class_support_refuses_missing_non_critical_class() -> None:
+    base, patch, y = _erased_critical_class_problem()
+    keys = ("a", "crit", "c")
+    # critical class (0) is well supported; class 1 (non-critical) is absent
+    default = CertificationPolicy(critical_classes=(0,))
+    assert certify_patch(base, patch, y, n_classes=3, option_keys=keys, policy=default).passed is True
+    strict = CertificationPolicy(critical_classes=(0,), require_all_class_support=True)
+    cert = certify_patch(base, patch, y, n_classes=3, option_keys=keys, policy=strict)
+    assert cert.passed is False
+    assert any("class 'crit' lacks testable support" in r for r in cert.reasons)
+
+
+def test_content_digest_is_optional_and_detects_edits(tmp_path: Path) -> None:
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+
+    h_ref, y_ref, h_fit, y_fit, h_chk, y_chk = _synthetic_imbalanced_problem()
+    gh = fit_global_head(h_ref, y_ref, n_classes=2)
+    patch = fit_anchored_patch(gh.logits(h_fit), h_fit, y_fit, n_classes=2, anchor=compute_anchor_stats(h_ref), critical_classes=(1,), betas=(0.5,), lambdas_l2=(1e-1,), lambdas_anchor=(0.0,))
+    cert = certify_patch(gh.predict_proba(h_chk), patch.predict_proba(gh.logits(h_chk), h_chk), y_chk, 2, ("background", "seizure"), CertificationPolicy(min_macro_f1_gain=-1.0, max_general_class_recall_drop=1.0, max_critical_class_recall_drop=1.0))
+    path = tmp_path / "p.safetensors"
+    manifest = save_patch_safetensors(path, patch, cert, encoder_id="e", encoder_sha256="a" * 64, option_keys=("background", "seizure"), subject_id="s", dataset="d")
+    assert "contentSha256" in manifest and read_patch(path).manifest["contentSha256"] == manifest["contentSha256"]
+
+    with safe_open(str(path), framework="pt", device="cpu") as f:
+        meta = dict(f.metadata())
+        tensors = {k: f.get_tensor(k) for k in f.keys()}
+    # a file written before the digest existed (no contentSha256) still loads
+    legacy = json.loads(meta["manifest"])
+    del legacy["contentSha256"]
+    old_path = tmp_path / "legacy.safetensors"
+    save_file(tensors, str(old_path), metadata={"manifest": json.dumps(legacy)})
+    assert read_patch(old_path).manifest["mode"] == manifest["mode"]
+    # editing a tensor (or the temperature) without recomputing the digest is refused
+    tensors["bias"] = tensors["bias"] + 1.0
+    edited = tmp_path / "edited.safetensors"
+    save_file(tensors, str(edited), metadata=meta)
+    with pytest.raises(Refused, match="content digest mismatch"):
+        read_patch(edited)

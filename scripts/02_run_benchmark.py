@@ -295,7 +295,7 @@ def main() -> None:
         p2b_tst = patch_m2b.predict_proba(s_tst_m, t_multi[test_idx])
         m2b_tst = evaluate_metrics(p2b_tst, target.y[test_idx], n_classes)
 
-        # M3: Fail-Closed Certification Gate + signed safetensors verification
+        # M3: Fail-Closed Certification Gate + metadata-verified safetensors loading
         # the gate reads the certify slice, which neither the fit nor the solver's hyperparameter selection ever saw
         cert = certify_patch(p0_cer, p2_cer, target.y[cer_idx], n_classes, option_keys, policy)
         sf_path = patch_dir / f"{target.subject_id}.safetensors"
